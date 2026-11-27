@@ -54,8 +54,10 @@ routerAdd("GET", "/api/receipt/{token}", function (e) {
   var jb = require(__hooks + "/jb_lib.js");
   jb.noStore(e);
   if (!jb.rateLimit("rcpt:" + jb.clientIP(e), 120, 600)) return jb.fail(e, 429, "rate_limited");
+  var ip = jb.clientIP(e);
+  if (!jb.underMissLimit(ip)) return jb.fail(e, 429, "rate_limited");
   var sale = jb.findSaleByToken($app, e.request.pathValue("token"));
-  if (!sale) return jb.fail(e, 404, "receipt_not_found");
+  if (!sale) { jb.countMiss(ip); return jb.fail(e, 404, "receipt_not_found"); }
   return e.json(200, jb.publicReceipt($app, sale));
 });
 
@@ -63,8 +65,9 @@ routerAdd("GET", "/api/receipt/{token}", function (e) {
 routerAdd("POST", "/api/receipt/{token}/saved", function (e) {
   var jb = require(__hooks + "/jb_lib.js");
   if (!jb.rateLimit("saved:" + jb.clientIP(e), 30, 600)) return jb.fail(e, 429, "rate_limited");
+  if (!jb.underMissLimit(jb.clientIP(e))) return jb.fail(e, 429, "rate_limited");
   var sale = jb.findSaleByToken($app, e.request.pathValue("token"));
-  if (!sale) return jb.fail(e, 404, "receipt_not_found");
+  if (!sale) { jb.countMiss(jb.clientIP(e)); return jb.fail(e, 404, "receipt_not_found"); }
   jb.markClaimed($app, sale);
   return e.json(200, { ok: true });
 });
@@ -89,8 +92,9 @@ routerAdd("POST", "/api/receipt/email", function (e) {
     if (!jb.rateLimit("mailip:" + ip, 20, 3600)) return jb.fail(e, 429, "Too many emails. Try again in a bit.");
     if (!jb.rateLimit("mailtok:" + token, 3, 3600)) return jb.fail(e, 429, "This receipt was emailed a few times already. Try again in an hour.");
   }
+  if (!admin && !jb.underMissLimit(jb.clientIP(e))) return jb.fail(e, 429, "rate_limited");
   var sale = jb.findSaleByToken($app, token);
-  if (!sale) return jb.fail(e, 404, "receipt_not_found");
+  if (!sale) { if (!admin) jb.countMiss(jb.clientIP(e)); return jb.fail(e, 404, "receipt_not_found"); }
   if (!jb.CFG.RESEND_KEY()) return jb.fail(e, 404, "email_not_configured");
   var msg = jb.receiptEmail($app, sale, token);
   var sent = jb.sendResend(email, msg);
@@ -107,10 +111,10 @@ routerAdd("POST", "/api/receipt/email", function (e) {
 routerAdd("POST", "/api/receipt/{token}/claim", function (e) {
   var jb = require(__hooks + "/jb_lib.js");
   var ip = jb.clientIP(e);
-  if (!jb.rateLimit("claim:" + ip, 15, 3600)) return jb.fail(e, 429, "rate_limited");
+  if (!jb.rateLimit("claim:" + ip, 15, 3600) || !jb.underMissLimit(ip)) return jb.fail(e, 429, "rate_limited");
   var b = jb.body(e);
   var sale = jb.findSaleByToken($app, e.request.pathValue("token"));
-  if (!sale) return jb.fail(e, 404, "receipt_not_found");
+  if (!sale) { jb.countMiss(ip); return jb.fail(e, 404, "receipt_not_found"); }
   var name = jb.cleanText(b.name, 120);
   var email = jb.lowerEmail(b.email);
   var phone = jb.cleanText(b.phone, 40);
@@ -120,7 +124,7 @@ routerAdd("POST", "/api/receipt/{token}/claim", function (e) {
   if (b.agree !== true && b.agree !== "true" && b.agree !== 1) return jb.fail(e, 400, "need_agree");
   var gw = jb.saleGiveaway($app, sale);
   if (!gw) return jb.fail(e, 404, "code_not_found");
-  if (gw.status === "claimed") return jb.fail(e, 409, "code_used", { numbers: gw.numbers, numbers_text: gw.numbers_text });
+  if (gw.status === "claimed") return jb.fail(e, 409, "code_used", { numbers: gw.numbers, numbers_text: gw.numbers_text, all: gw.all });
   var cust = jb.findOrCreateCustomer($app, name, email, phone, "Claimed giveaway entries online");
   var r = jb.enter($app, {
     giveaway: gw.g, code: gw.codeRec, name: name, email: email, phone: phone, source: "receipt",
@@ -130,7 +134,8 @@ routerAdd("POST", "/api/receipt/{token}/claim", function (e) {
   if (cust) jb.linkSaleCustomer($app, sale, cust);
   jb.markClaimed($app, sale);
   var texts = jb.renderTexts(r.info, r.numbers.length, r.numbers);
-  return e.json(200, { ok: true, numbers: r.numbers, numbers_text: r.numbers_text, message: texts.web_thanks });
+  var all = jb.personEntries($app, gw.g.id, r.entry);
+  return e.json(200, { ok: true, numbers: r.numbers, numbers_text: r.numbers_text, message: texts.web_thanks, all: all });
 });
 
 // ════════════════════════ GIVEAWAY ════════════════════════
@@ -173,10 +178,10 @@ routerAdd("GET", "/api/giveaway/current", function (e) {
   var g = jb.currentGiveaway($app);
   if (!g) return jb.fail(e, 404, "giveaway_not_found");
   var info = jb.giveawayInfo($app, g);
-  var t = jb.renderTexts(info, info.free_entries, null);
+  var t = jb.renderTexts(info, null, null);
   return e.json(200, { slug: info.slug, title: info.title, prize: info.prize, prizes: info.prizes, description: info.description,
     starts_at: info.starts_at, ends_at: info.ends_at, draw_at: info.draw_at, state: info.state, open: info.open,
-    free_entries: info.free_entries, texts: t, winners: info.drawn ? jb.publicWinners($app, g) : [] });
+    texts: t, winners: info.drawn ? jb.publicWinners($app, g) : [] });
 });
 
 routerAdd("GET", "/api/giveaway/{slug}/rules", function (e) {
@@ -199,53 +204,10 @@ routerAdd("GET", "/api/giveaway/{slug}", function (e) {
   if (!g) return jb.fail(e, 404, "giveaway_not_found");
   var info = jb.giveawayInfo($app, g);
   if (info.state === "draft" && !jb.isSuperuser(e)) return jb.fail(e, 404, "giveaway_not_found");
-  var t = jb.renderTexts(info, info.free_entries, null);
+  var t = jb.renderTexts(info, null, null);
   return e.json(200, { slug: info.slug, title: info.title, prize: info.prize, prizes: info.prizes, description: info.description,
     starts_at: info.starts_at, ends_at: info.ends_at, draw_at: info.draw_at, state: info.state, open: info.open,
-    free_entries: info.free_entries, texts: t, winners: info.drawn ? jb.publicWinners($app, g) : [] });
-});
-
-// Public entry: free entry (no purchase necessary) or a code from a printed card.
-routerAdd("POST", "/api/giveaway/{slug}/enter", function (e) {
-  var jb = require(__hooks + "/jb_lib.js");
-  var ip = jb.clientIP(e);
-  if (!jb.rateLimit("enter:" + ip, 12, 3600)) return jb.fail(e, 429, "rate_limited");
-  var g = jb.findGiveaway($app, e.request.pathValue("slug"));
-  if (!g) return jb.fail(e, 404, "giveaway_not_found");
-  var b = jb.body(e);
-  if (jb.str(b.website).trim()) return e.json(200, { ok: true, numbers: [], numbers_text: "" }); // honeypot
-  var name = jb.cleanText(b.name, 120);
-  var email = jb.lowerEmail(b.email);
-  var phone = jb.cleanText(b.phone, 40);
-  if (!name) return jb.fail(e, 400, "need_name");
-  if (email && !jb.validEmail(email)) return jb.fail(e, 400, "bad_email");
-  if (!email && jb.phoneDigits(phone).length < 10) return jb.fail(e, 400, "need_contact");
-  if (b.agree !== true && b.agree !== "true" && b.agree !== 1) return jb.fail(e, 400, "need_agree");
-  var code = jb.str(b.code).replace(/\s+/g, "");
-  var codeRec = null, cust = null;
-  if (code) {
-    if (!jb.rateLimit("code:" + ip, 8, 3600)) return jb.fail(e, 429, "rate_limited");
-    codeRec = jb.findCode($app, code);
-    if (!codeRec) return jb.fail(e, 404, "code_not_found");
-    cust = jb.findOrCreateCustomer($app, name, email, phone, "Entered a giveaway code online");
-  } else {
-    cust = jb.findCustomer($app, email, phone);
-  }
-  var r = jb.enter($app, {
-    giveaway: g, code: codeRec, free: !codeRec, name: name, email: email, phone: phone,
-    source: codeRec ? (jb.getStr(codeRec, "channel") === "card" ? "card" : "code") : "free",
-    customerId: cust ? cust.id : ""
-  });
-  if (r.error) return jb.fail(e, r.status, r.error, r.numbers ? { numbers: r.numbers, numbers_text: r.numbers_text } : null);
-  if (codeRec) {
-    // link the sale this code came from, if any
-    var saleId = jb.getStr(codeRec, "sale_ref");
-    var sale = saleId ? jb.findById($app, "sales", saleId) : null;
-    if (sale && cust) jb.linkSaleCustomer($app, sale, cust);
-    if (sale) jb.markClaimed($app, sale);
-  }
-  var texts = jb.renderTexts(r.info, r.numbers.length, r.numbers);
-  return e.json(200, { ok: true, numbers: r.numbers, numbers_text: r.numbers_text, message: texts.web_thanks });
+    texts: t, winners: info.drawn ? jb.publicWinners($app, g) : [] });
 });
 
 // ════════════════════════ GIFT CARDS / VOUCHERS ════════════════════════

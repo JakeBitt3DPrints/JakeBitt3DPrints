@@ -52,12 +52,11 @@
       var draw = d.draw_at ? JB.fmtDate(d.draw_at) : 'shortly after the giveaway ends';
       var prizes = (d.prizes && d.prizes.length ? d.prizes.map(function (p) { return p.name; }) : [d.prize || 'the prize shown on the giveaway page']);
       return '# Official rules: ' + d.title + '\n\n' +
-        '**No purchase necessary to enter or win.** A purchase does not improve your chances of winning compared with entering for free.\n\n' +
         '## Who can enter\nYou must be 18 or older. Void where prohibited.\n\n' +
-        '## How to enter\n- **Free entry:** fill out the form at jakebitt3dprints.com/giveaway.\n- **With a purchase:** some purchases at JakeBitt3DPrints events come with bonus entries, which you claim from your digital receipt or with the code on your card.\n\n' +
-        '## Dates\nThe giveaway ends ' + ends + '. The winner is drawn at random ' + (d.draw_at ? 'on ' + draw : draw) + '.\n\n' +
+        '## How to enter\nPurchases at JakeBitt3DPrints events come with giveaway entries. The number of entries is shown on your digital receipt. Open the receipt (scan the QR code or tap the pad at the table) and tap **Claim** to put the entries in your name. Each receipt can be claimed once. Entries can’t be bought, sold or transferred.\n\n' +
+        '## Dates\nThe giveaway ends ' + ends + '. Winners are drawn at random ' + (d.draw_at ? 'on ' + draw : draw) + '.\n\n' +
         '## Prizes\n' + prizes.map(function (p) { return '- ' + p; }).join('\n') + '\n\n' +
-        '## Winners\nEach entry gets a number. Winners are picked at random from all valid entry numbers and contacted by email or phone. If a winner can’t be reached within 7 days, another winner may be drawn. Winners are shown on the giveaway page by first name and last initial only.\n\n' +
+        '## Winners\nEach entry gets a number. Winners are picked at random from all valid entry numbers and contacted by email or phone. If a winner can’t be reached within 7 days, another winner may be drawn. Refunded purchases lose their entries. Entries made with fake details or by automated means are disqualified. Winners are shown on the giveaway page by first name and last initial only.\n\n' +
         '## Your information\nWe use your name, email and phone only to run this giveaway and contact winners, and remove them after the giveaway is over.\n\n' +
         '## Sponsor\nJakeBitt3DPrints. Questions: [contact@jakebitt3dprints.com](mailto:contact@jakebitt3dprints.com)';
     }

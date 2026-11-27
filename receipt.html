@@ -47,6 +47,11 @@
     .tip-ios i { margin-top: 3px; }
     .email-row { display: flex; gap: 8px; }
     .email-row .btn { width: auto; flex-shrink: 0; }
+    .all-entries { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--green-border); }
+    .all-entries .numbers { font-size: 1.05rem; word-break: break-word; }
+    .groups { list-style: none; margin-top: 8px; display: flex; flex-direction: column; gap: 6px; font-size: .9rem; }
+    .groups li { display: flex; justify-content: space-between; gap: 10px; }
+    .linkbtn { background: none; border: none; color: inherit; font: 700 .95rem var(--font-body); text-decoration: underline; cursor: pointer; padding: 10px 0 0; min-height: 44px; }
     .wait { text-align: center; padding: 34px 18px; }
     .wait .big { font-size: 2.4rem; margin-bottom: 6px; }
     @media (max-width: 360px) { .save-grid { grid-template-columns: 1fr; } }
@@ -54,7 +59,7 @@
       @page { margin: 12mm; }
       html, body, :root[data-theme="dark"] body { background: #fff !important; color: #000 !important; }
       :root { --text: #000; --muted: #333; --border: #ccc; --bg-alt: #fff; }
-      .topbar, .no-print, .foot, #saveCard, #giveawayCard, #tipCard, #freeEntry { display: none !important; }
+      .topbar, .no-print, .foot, #saveCard, #giveawayCard, #tipCard { display: none !important; }
       .card { box-shadow: none !important; border: none !important; padding: 0 !important; }
       .rc-logo { filter: none !important; }
       .shell { max-width: none; padding: 0; }
@@ -186,7 +191,6 @@
 
       if (isIOSSafari()) html += '<div class="card no-print tip-ios small muted" id="tipCard"><i class="fa-solid fa-mobile-screen-button"></i><div><b>Tip:</b> tap <i class="fa-solid fa-arrow-up-from-bracket"></i> Share in Safari, then <b>Add to Home Screen</b> to keep this receipt one tap away — it even works offline.</div></div>';
 
-      if (r.free_entry) html += '<p class="center tiny muted no-print" id="freeEntry"><a href="/giveaway?g=' + encodeURIComponent(r.free_entry.slug) + '">Free entry into the ' + esc(r.free_entry.title) + '</a> · no purchase necessary</p>';
 
       view.innerHTML = html;
       wire();
@@ -196,6 +200,22 @@
     function thanksWith(t, first) { t = t || 'Thank you!'; return first ? t.replace(/[\s!.]+$/, '') + ', ' + first + '!' : t; }
     // escape, then turn bare links into tappable ones
     function linkify(t) { return esc(t).replace(/https?:\/\/[^\s<]+[^\s<.,)]/g, function (u) { var label = /giveaway-rules/.test(u) ? 'official rules' : u.replace(/^https?:\/\//, ''); return '<a href="' + u + '" target="_blank" rel="noopener" style="color:inherit;font-weight:700">' + label + '</a>'; }); }
+    // "This receipt: …" plus every entry the same person has in this giveaway
+    function claimedHtml(head, msg, nums, numsText, all, title) {
+      var n = (nums || []).length;
+      var h = '<div class="title-line"><i class="fa-solid fa-circle-check"></i> ' + esc(head) + '</div>' +
+        (msg ? '<div style="margin:4px 0 2px">' + esc(msg) + '</div>' : '') +
+        '<div style="margin-top:6px">This receipt: ' + n + ' ' + (n === 1 ? 'entry' : 'entries') + '</div><div class="numbers">' + esc(numsText) + '</div>';
+      if (all && all.count > n) {
+        h += '<div class="all-entries"><div>All your entries in the ' + esc(title) + ': <b>' + all.count + '</b></div>' +
+          '<div class="numbers">' + esc(all.numbers_text) + '</div>' +
+          (all.groups && all.groups.length > 1 ? '<button class="linkbtn" type="button" onclick="this.nextElementSibling.classList.toggle(\'hidden\');this.textContent=this.textContent.indexOf(\'View\')===0?\'Hide\':\'View all entries\'">View all entries</button>' +
+            '<ul class="groups hidden">' + all.groups.map(function (gr) { return '<li><span>' + esc(gr.date || 'Receipt') + ' · ' + gr.count + ' ' + (gr.count === 1 ? 'entry' : 'entries') + '</span><b>' + esc(gr.numbers_text) + '</b></li>'; }).join('') + '</ul>' : '') +
+          '</div>';
+      }
+      h += '<div class="tiny" style="margin-top:10px;opacity:.85">More purchases at our events add more entries under your name. Claim each receipt the same way.</div>';
+      return h;
+    }
     function sum(label, value) { return '<div class="sum"><span>' + esc(label) + '</span><span>' + esc(value) + '</span></div>'; }
 
     function giveawayHtml(r) {
@@ -213,7 +233,7 @@
           '<div id="claimMsg"></div><button class="btn green" type="submit" id="claimBtn">' + esc(g.claim_button) + '</button></form>' +
           '<div class="tiny" style="margin-top:10px;opacity:.85">' + linkify(g.fine_print) + '</div>';
       } else if (g.status === 'claimed') {
-        inner = '<div class="title-line"><i class="fa-solid fa-circle-check"></i> Already claimed</div><div style="margin-top:4px">' + esc(g.title) + ' entries:</div><div class="numbers">' + esc(g.numbers_text) + '</div>';
+        inner = claimedHtml('Claimed' + (g.claimed_by ? ' by ' + g.claimed_by : ''), '', g.numbers, g.numbers_text, g.all, g.title);
       } else if (g.status === 'upcoming') {
         inner = '<div class="title-line">' + esc(g.headline) + '</div><div style="margin-top:4px">' + esc(g.line) + '. Entries open soon — come back to this page to claim them.</div>';
       } else {
@@ -247,7 +267,12 @@
       };
       if ($('bCopy')) $('bCopy').onclick = copyLink;
       if ($('claimOpen')) {
-        $('claimOpen').onclick = function () { $('claimOpen').classList.add('hidden'); $('claimForm').classList.remove('hidden'); var n = $('cName'); (n.value ? $('cEmail') : n).focus(); };
+        $('claimOpen').onclick = function () {
+          $('claimOpen').classList.add('hidden'); $('claimForm').classList.remove('hidden');
+          var me = JB.cache('jb_claimer');
+          if (me) { if (me.name) $('cName').value = me.name; if (me.email) $('cEmail').value = me.email; if (me.phone) $('cPhone').value = me.phone; $('cAgree').focus(); return; }
+          var n = $('cName'); (n.value ? $('cEmail') : n).focus();
+        };
         $('claimForm').onsubmit = claim;
       }
     }
@@ -274,10 +299,9 @@
       JB.api('/api/receipt/' + token + '/claim', { method: 'POST', body: { name: name, email: email, phone: phone, agree: true } }).then(function (r) {
         btn.disabled = false; btn.textContent = receipt.giveaway.claim_button;
         if (r.ok || (r.status === 409 && r.data.numbers_text)) {
-          var text = r.ok ? (r.data.message || 'You’re in! Your entries: ' + r.data.numbers_text) : 'Already claimed: ' + r.data.numbers_text;
-          document.getElementById('giveawayCard').innerHTML = '<div class="title-line"><i class="fa-solid fa-circle-check"></i> ' + (r.ok ? 'You’re in!' : 'Already claimed') + '</div>' +
-            '<div style="margin:4px 0 2px">' + esc(text) + '</div><div class="numbers">' + esc(r.data.numbers_text) + '</div>';
-          receipt.giveaway.status = 'claimed'; receipt.giveaway.numbers_text = r.data.numbers_text; receipt.giveaway.numbers = r.data.numbers;
+          if (r.ok) JB.cache('jb_claimer', { name: name, email: email, phone: phone });
+          document.getElementById('giveawayCard').innerHTML = claimedHtml(r.ok ? (r.data.message || 'You’re in!') : 'Already claimed', '', r.data.numbers, r.data.numbers_text, r.data.all, receipt.giveaway.title);
+          receipt.giveaway.status = 'claimed'; receipt.giveaway.numbers_text = r.data.numbers_text; receipt.giveaway.numbers = r.data.numbers; receipt.giveaway.all = r.data.all;
           JB.cache('jb_receipt_' + token, receipt); savedSent = true;
           prepareImage();
         } else msg.innerHTML = '<div class="msg err">' + esc(JB.errText(r)) + '</div>';
@@ -336,7 +360,11 @@
       if (r.tip) srow('Tip', money(r.tip));
       y += 10; rule(y); srow('Total', money(r.total), true);
       if (r.payment_method) srow('Paid with', r.payment_method);
-      if (r.giveaway && r.giveaway.status === 'claimed') { y += 44; text('Giveaway entries: ' + r.giveaway.numbers_text, W / 2, y, bold, '#047857', 'center'); }
+      if (r.giveaway && r.giveaway.status === 'claimed') {
+        y += 44; text('Giveaway entries: ' + r.giveaway.numbers_text, W / 2, y, bold, '#047857', 'center');
+        var al = r.giveaway.all;
+        if (al && al.count > (r.giveaway.numbers || []).length) { y += 30; text('All your entries: ' + al.count, W / 2, y, small, '#047857', 'center'); }
+      }
       y += 54; text('jakebitt3dprints.com', W / 2, y, small, '#6b7280', 'center');
       y += P;
       c.width = W * S; c.height = y * S; ctx.scale(S, S);

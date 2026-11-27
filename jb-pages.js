@@ -44,8 +44,6 @@
     giveaway_closed: 'This giveaway has ended.',
     giveaway_not_started: "Entries aren't open yet. Check back soon!",
     giveaway_not_found: "We couldn't find that giveaway.",
-    already_entered: 'You already have a free entry in this giveaway.',
-    already_entered_today: 'You already entered today. Come back tomorrow!',
     rate_limited: 'Too many tries. Please wait a few minutes and try again.',
     receipt_not_found: "We couldn't find that receipt.",
     email_not_configured: "Email receipts aren't turned on yet. Try saving it as an image instead.",

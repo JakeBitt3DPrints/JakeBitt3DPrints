@@ -3,7 +3,7 @@
 // Loaded with require() from the jb_*.pb.js files. PocketBase v0.23 or newer.
 // This file is NOT auto-loaded by PocketBase (it doesn't end in .pb.js).
 
-var VERSION = "2026.11.27-1";
+var VERSION = "2026.11.27-2";
 
 // ───────────────────────── config ─────────────────────────
 // Every value can be overridden with a PocketBase environment variable, or (easier on
@@ -166,6 +166,14 @@ function rateLimit(key, max, windowSec) {
   store.set(k, count + "|" + reset);
   return count <= max;
 }
+// Anti-guessing: an IP that asks for 20 receipt codes that don't exist within an hour is blocked for the hour.
+function countMiss(ip) { rateLimit("miss:" + ip, 1000000, 3600); }
+function underMissLimit(ip) {
+  var v = $app.store().get("jbrl:miss:" + ip);
+  if (!v) return true;
+  var p = str(v).split("|");
+  return num(p[1]) < Date.now() || num(p[0]) < 20;
+}
 function pruneRateLimits() {
   var store = $app.store();
   var all = store.getAll();
@@ -225,14 +233,14 @@ function entriesWord(n) { return num(n) === 1 ? "entry" : "entries"; }
 
 var DEFAULT_TEXTS = {
   web_headline: "{title}",
-  web_intro: "Win {prize}! Free to enter, no purchase necessary. The drawing is {draw}.",
-  web_button: "Enter for free",
-  web_thanks: "You're in! Your {entries_word}: {numbers}. Good luck!",
+  web_intro: "Win {prize}! Every purchase at our events comes with entries. The drawing is {draw}.",
+  web_button: "Claim my {entries_word}",
+  web_thanks: "You're in! Good luck in the {title}!",
   web_claim: "Claim my {entries_word}",
   web_receipt_thanks: "Thank you!",
   receipt_headline: "You earned giveaway entries!",
-  receipt_entries: "Includes {entries} free {entries_word} in the {title}",
-  receipt_fine_print: "No purchase necessary. 18+. Ends {ends}. See the official rules: {rules}"
+  receipt_entries: "Includes {entries} {entries_word} in the {title}",
+  receipt_fine_print: "18+. Ends {ends}. See the official rules: {rules}"
 };
 function fillText(tpl, vars) {
   return str(tpl).replace(/\{(\w+)\}/g, function (m, k) { return vars[k] != null ? String(vars[k]) : m; });
@@ -278,8 +286,6 @@ function giveawayInfo(app, g) {
     starts_at: starts ? starts.toISOString() : "", ends_at: ends ? ends.toISOString() : "",
     draw_at: draw ? draw.toISOString() : "",
     state: state, open: open, drawn: drawn,
-    free_entries: Math.max(1, Math.min(100, num(rules.free_entries) || 1)),
-    free_limit: str(rules.free_limit || rules.free_entry_limit || "once"),
     vars: vars, texts: allTexts, rules_md: firstOf(g, ["rules", "rules_md", "rules_markdown", "rules_text"])
   };
 }
@@ -369,7 +375,7 @@ function maxNumber(txApp, giveawayId) {
 
 // Core: create one giveaway_entries record with the next N numbers. Returns {numbers, entry} or {error}.
 // opts: {giveaway (record), name, email, phone, source, code (giveaway_codes record or null),
-//        entries, event, note, customerId, free (bool), allowClosed (bool)}
+//        entries, event, note, customerId, allowClosed (bool)}
 function enter(app, opts) {
   var result = null;
   app.runInTransaction(function (txApp) {
@@ -394,29 +400,6 @@ function enter(app, opts) {
         return;
       }
       if (!count) count = Math.floor(getNum(codeRec, "entries"));
-    }
-    if (opts.free) {
-      count = info.free_entries;
-      var since = "";
-      if (info.free_limit === "daily") {
-        var et = etDate(new Date());
-        // midnight ET today, back in UTC
-        var mid = new Date(Date.UTC(et.getUTCFullYear(), et.getUTCMonth(), et.getUTCDate()));
-        since = new Date(mid.getTime() + (new Date().getTime() - et.getTime())).toISOString().replace("T", " ");
-      }
-      var dup = null;
-      var base = "giveaway = {:g} && source = 'free'" + (since ? " && created >= {:since}" : "");
-      if (opts.email) dup = findOne(txApp, CFG.C.entries, base + " && email = {:e}", { g: g.id, e: opts.email, since: since });
-      if (!dup && opts.phone && hasField(txApp, CFG.C.entries, "phone")) {
-        var cands = findMany(txApp, CFG.C.entries, base + " && phone != ''", "", 0, { g: g.id, since: since });
-        var pd = phoneDigits(opts.phone);
-        for (var i = 0; i < cands.length; i++) if (phoneDigits(getStr(cands[i], "phone")) === pd) { dup = cands[i]; break; }
-      }
-      if (dup) {
-        var dn = entryNumbers(dup);
-        result = { status: 409, error: info.free_limit === "daily" ? "already_entered_today" : "already_entered", numbers: dn, numbers_text: numbersText(dn) };
-        return;
-      }
     }
     if (count < 1) count = 1;
     if (count > 500) count = 500;
@@ -446,6 +429,29 @@ function enter(app, opts) {
     result = { status: 200, numbers: nums, numbers_text: numbersText(nums), entry: rec, info: info };
   });
   return result;
+}
+
+// Every (not disqualified) entry the same person has in a giveaway: same customer, email or phone as `who`.
+// `who` is a giveaway_entries record or {customer, email, phone}.
+function personEntries(app, giveawayId, who) {
+  var cust = who.get ? getStr(who, "customer") : str(who.customer);
+  var email = lowerEmail(who.get ? getStr(who, "email") : who.email);
+  var phone = phoneDigits(who.get ? getStr(who, "phone") : who.phone);
+  var list = findMany(app, CFG.C.entries, "giveaway = {:g}", "created", 0, { g: giveawayId });
+  var mine = list.filter(function (e) {
+    if (getBool(e, "disqualified")) return false;
+    if (cust && getStr(e, "customer") === cust) return true;
+    if (email && lowerEmail(getStr(e, "email")) === email) return true;
+    if (phone.length >= 10 && phoneDigits(getStr(e, "phone")) === phone) return true;
+    return false;
+  });
+  var nums = [];
+  var groups = mine.map(function (e) {
+    var n = entryNumbers(e); nums = nums.concat(n);
+    var created = parseDate(getStr(e, "created"));
+    return { count: n.length, numbers_text: numbersText(n), date: created ? fmtDay(created) : "" };
+  });
+  return { count: nums.length, numbers: nums.sort(function (a, b) { return a - b; }), numbers_text: numbersText(nums), groups: groups };
 }
 
 // ───────────────────────── customers ─────────────────────────
@@ -592,7 +598,9 @@ function saleGiveaway(app, sale, parsed) {
   var nums = [];
   used.forEach(function (u) { nums = nums.concat(entryNumbers(u)); });
   var status = used.length ? "claimed" : info.open ? "claimable" : (info.state === "upcoming" ? "upcoming" : "closed");
+  var all = used.length ? personEntries(app, g.id, used[0]) : null;
   return {
+    all: all, claimedBy: used.length ? firstName(getStr(used[0], "name")) : "",
     status: status, entries: count, numbers: nums, numbers_text: numbersText(nums),
     giveaway: { slug: info.slug, title: info.title, prize: info.prize, ends_at: info.ends_at, draw_at: info.draw_at, state: info.state },
     texts: renderTexts(info, count, nums),
@@ -627,8 +635,7 @@ function publicReceipt(app, sale) {
     saved: !!getStr(sale, "receipt_claimed_at"),
     thanks: thanks,
     wallet: false,
-    giveaway: null,
-    free_entry: curInfo && curInfo.open ? { slug: curInfo.slug, title: curInfo.title } : null
+    giveaway: null
   };
   if (gw) {
     out.giveaway = {
@@ -636,9 +643,9 @@ function publicReceipt(app, sale) {
       slug: gw.giveaway.slug, title: gw.giveaway.title, prize: gw.giveaway.prize,
       ends_at: gw.giveaway.ends_at, draw_at: gw.giveaway.draw_at,
       headline: gw.texts.receipt_headline, line: gw.texts.receipt_entries,
-      fine_print: gw.texts.receipt_fine_print, claim_button: gw.texts.web_claim, thanks: gw.texts.web_thanks
+      fine_print: gw.texts.receipt_fine_print, claim_button: gw.texts.web_claim, thanks: gw.texts.web_thanks,
+      claimed_by: gw.claimedBy || "", all: gw.all || null
     };
-    if (out.free_entry && out.free_entry.slug === gw.giveaway.slug) {} // same giveaway, still show the free link
   }
   return out;
 }
@@ -690,8 +697,11 @@ function receiptEmail(app, sale, token) {
       '<div style="color:#047857;font-size:12px;margin-top:10px">' + esc(r.giveaway.fine_print) + '</div></div>';
     text.push(""); text.push(r.giveaway.line); text.push(r.giveaway.claim_button + ": " + url + "#claim");
   } else if (r.giveaway && r.giveaway.status === "claimed") {
-    gwHtml = '<div style="margin:20px 0;padding:14px 16px;border-radius:14px;background:#ecfdf5;color:#065f46">Your giveaway entries: <b>' + esc(r.giveaway.numbers_text) + '</b></div>';
-    text.push(""); text.push("Your giveaway entries: " + r.giveaway.numbers_text);
+    var al = r.giveaway.all, more = al && al.count > (r.giveaway.numbers || []).length;
+    gwHtml = '<div style="margin:20px 0;padding:14px 16px;border-radius:14px;background:#ecfdf5;color:#065f46">Giveaway entries on this receipt: <b>' + esc(r.giveaway.numbers_text) + '</b>' +
+      (more ? '<br>All your entries in the ' + esc(r.giveaway.title) + ': <b>' + al.count + '</b> (' + esc(al.numbers_text) + ')' : '') + '</div>';
+    text.push(""); text.push("Giveaway entries on this receipt: " + r.giveaway.numbers_text);
+    if (more) text.push("All your entries in the " + r.giveaway.title + ": " + al.count + " (" + al.numbers_text + ")");
   }
   text.push(""); text.push("View or save your receipt: " + url);
 
@@ -891,9 +901,9 @@ module.exports = {
   lowerEmail: lowerEmail, validEmail: validEmail, phoneDigits: phoneDigits, firstName: firstName, cleanText: cleanText,
   getStr: getStr, getNum: getNum, getBool: getBool, getJSON: getJSON, hasField: hasField, findOne: findOne, findMany: findMany, findById: findById,
   clientIP: clientIP, body: body, query: query, isSuperuser: isSuperuser, fail: fail, noStore: noStore,
-  rateLimit: rateLimit, pruneRateLimits: pruneRateLimits,
+  rateLimit: rateLimit, pruneRateLimits: pruneRateLimits, countMiss: countMiss, underMissLimit: underMissLimit,
   numbersText: numbersText, giveawayInfo: giveawayInfo, renderTexts: renderTexts, findGiveaway: findGiveaway,
-  currentGiveaway: currentGiveaway, publicWinners: publicWinners, findCode: findCode, enter: enter,
+  currentGiveaway: currentGiveaway, personEntries: personEntries, publicWinners: publicWinners, findCode: findCode, enter: enter,
   findCustomer: findCustomer, findOrCreateCustomer: findOrCreateCustomer, linkSaleCustomer: linkSaleCustomer, markClaimed: markClaimed,
   normToken: normToken, findSaleByToken: findSaleByToken, publicReceipt: publicReceipt, saleGiveaway: saleGiveaway,
   receiptEmail: receiptEmail, sendResend: sendResend,

@@ -41,9 +41,13 @@ Put these in `pb_hooks/jb_secrets.json` (the installer writes it) or as PocketBa
 
 ## Field names the hooks read (for the app chat)
 
-**giveaways:** `title`, `slug`, `status` (`draft`/`open`/`closed`/`drawn`), `description`, `prize` (or `prizes` JSON `[{"name","rank"}]`), `starts_at`, `ends_at`, `draw_at`, `rules` (markdown, may use `{title} {prize} {ends} {draw}`), `entry_rules` JSON (`texts`, optional `free_entries` default 1, `free_limit` `"once"`/`"daily"`). A giveaway counts as drawn once it has any `giveaway_winners` row. Also accepted: `name`, `start_at`/`end_at`, `draw_date`, `rules_md`, `active`.
+**giveaways:** `title`, `slug`, `status` (`draft`/`open`/`closed`/`drawn`), `description`, `prize` (or `prizes` JSON `[{"name","rank"}]`), `starts_at`, `ends_at`, `draw_at`, `rules` (markdown, may use `{title} {prize} {ends} {draw}`), `entry_rules` JSON (`texts`). A giveaway counts as drawn once it has any `giveaway_winners` row. Also accepted: `name`, `start_at`/`end_at`, `draw_date`, `rules_md`, `active`.
 
 **giveaway_entries** written by the server: `giveaway, name, email, phone, source` (`receipt`/`free`/`card`/`code`/`stall_slip`/`admin`), `code, event, note, numbers` (JSON array), `entries, disqualified, customer`. Numbers continue from the highest number already used in that giveaway (reads `numbers`, `first_number`/`last_number` and `number`).
+
+## Entering
+
+The only way to get entries on the website is claiming the giveaway code on a receipt (once per receipt). There's no free-entry or code form. The app can still add entries with `/api/giveaway/admin/enter`. An IP that asks for 20 receipt codes that don't exist in an hour is blocked for the hour.
 
 ## Routes
 
@@ -52,12 +56,11 @@ Put these in `pb_hooks/jb_secrets.json` (the installer writes it) or as PocketBa
 | `GET /api/receipt/{token}` | public | no fee/source/notes/local_id/customer details |
 | `GET /api/receipt/now?tag=stall` | public | NFC pad; shortens `receipt_on_table_until` to now + 20 s |
 | `POST /api/receipt/email` `{token,email}` | public + superuser | 3/token/h, 20/IP/h (superuser not limited) |
-| `POST /api/receipt/{token}/claim` `{name,email,phone,agree}` | public | `code_used` with numbers if already claimed |
+| `POST /api/receipt/{token}/claim` `{name,email,phone,agree}` | public | the only public way to get entries; returns `all` (every entry the same person has, matched by customer, email or phone) |
 | `POST /api/receipt/{token}/saved` | public | sets `receipt_claimed_at` |
 | `GET /api/receipt/{token}/pass` | public | 501 until Apple Wallet is set up |
 | `POST /api/giveaway/admin/enter` | superuser | errors: `code_used`, `code_not_found`, `already_drawn` |
 | `GET /api/giveaway/current`, `GET /api/giveaway/{slug}` | public | winners as "First L." |
 | `GET /api/giveaway/{slug}/rules` | public | `{"markdown": …}` |
-| `POST /api/giveaway/{slug}/enter` | public | free entry or a card/receipt code |
 | `GET /api/voucher/{code}` | public | only kind, title, amount, percent, balance, min_spend, expires_at, status |
 | `GET /api/jb/ping`, `GET /api/jb/status` | public / superuser | health check |
