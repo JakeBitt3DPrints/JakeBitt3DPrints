@@ -48,6 +48,7 @@
     .medal.rx { background: linear-gradient(135deg, #6366f1, #4338ca); }
     .prize .place { font-size: .75rem; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
     .prize .pname { font-weight: 700; font-size: 1.02rem; }
+    .prize .qty { font-weight: 800; font-size: 1.1rem; padding: 6px 12px; border-radius: 999px; background: var(--bg-alt); border: 1px solid var(--border); flex-shrink: 0; }
     .steps { list-style: none; display: flex; flex-direction: column; gap: 14px; }
     .steps li { display: flex; gap: 14px; align-items: flex-start; }
     .step-ic { width: 44px; height: 44px; border-radius: 14px; background: var(--soft); display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; position: relative; }
@@ -112,15 +113,19 @@
       }, 15000);
     }
 
+    function ordinal(n) { var v = n % 100; return n + (v >= 11 && v <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'); }
     function prizesHtml() {
-      var list = G.prizes && G.prizes.length ? G.prizes : (G.prize ? [{ name: G.prize, rank: 1 }] : []);
+      var list = G.prizes && G.prizes.length ? G.prizes : (G.prize ? [{ name: G.prize, rank: 1, quantity: 1 }] : []);
       if (!list.length) return '';
-      var place = ['Grand prize', '2nd prize', '3rd prize'];
-      return '<div class="card"><div class="card-head">' + I('gift') + '<span>' + (list.length > 1 ? 'Prizes' : 'The prize') + '</span></div><ul class="prizes">' +
+      var total = 0, place = 1;
+      list.forEach(function (p) { total += p.quantity || 1; });
+      return '<div class="card"><div class="card-head">' + I('gift') + '<span>' + (total > 1 ? total + ' prizes' : 'The prize') + '</span></div><ul class="prizes">' +
         list.map(function (p, i) {
-          var rank = p.rank || i + 1;
-          return '<li class="prize"><span class="medal ' + (rank <= 3 ? 'r' + rank : 'rx') + '">' + I(rank === 1 ? 'trophy' : 'award') + '</span><div>' +
-            (list.length > 1 ? '<div class="place">' + esc(place[rank - 1] || rank + 'th prize') + '</div>' : '') + '<div class="pname">' + esc(p.name) + '</div></div></li>';
+          var q = p.quantity || 1, from = place; place += q;
+          var label = total === 1 ? '' : q > 1 ? q + ' winners' : from === 1 ? 'Grand prize' : ordinal(from) + ' prize';
+          return '<li class="prize"><span class="medal ' + (i < 3 ? 'r' + (i + 1) : 'rx') + '">' + I(i === 0 ? 'trophy' : 'award') + '</span><div style="flex:1;min-width:0">' +
+            (label ? '<div class="place">' + esc(label) + '</div>' : '') + '<div class="pname">' + esc(p.name) + '</div></div>' +
+            (q > 1 ? '<span class="qty">×' + q + '</span>' : '') + '</li>';
         }).join('') + '</ul></div>';
     }
 

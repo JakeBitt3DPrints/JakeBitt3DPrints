@@ -3,7 +3,7 @@
 // Loaded with require() from the jb_*.pb.js files. PocketBase v0.23 or newer.
 // This file is NOT auto-loaded by PocketBase (it doesn't end in .pb.js).
 
-var VERSION = "2026.11.27-3";
+var VERSION = "2026.11.27-4";
 
 // ───────────────────────── config ─────────────────────────
 // Every value can be overridden with a PocketBase environment variable, or (easier on
@@ -274,9 +274,17 @@ function giveawayInfo(app, g) {
   var prizes = getJSON(g, "prizes", []);
   if (!Array.isArray(prizes)) prizes = [];
   prizes = prizes.map(function (p, i) {
-    if (typeof p === "string") return { name: p, rank: i + 1 };
-    return { name: str(p && (p.name || p.title || p.prize)), rank: num(p && (p.rank || p.prize_rank)) || i + 1, value: num(p && p.value) || 0 };
+    if (typeof p === "string") return { name: p, rank: i + 1, quantity: 1 };
+    var q = Math.floor(num(p && (p.quantity || p.qty || p.count || p.winners)));
+    return { name: str(p && (p.name || p.title || p.prize)).trim(), rank: num(p && (p.rank || p.prize_rank)) || i + 1, value: num(p && p.value) || 0, quantity: q > 0 ? Math.min(q, 999) : 1 };
   }).filter(function (p) { return p.name; });
+  // Same prize listed several times in a row (e.g. five "$10 gift card") → one prize with quantity 5.
+  prizes = prizes.reduce(function (out, p) {
+    var last = out[out.length - 1];
+    if (last && last.name.toLowerCase() === p.name.toLowerCase()) last.quantity += p.quantity;
+    else out.push(p);
+    return out;
+  }, []);
   var prize = firstOf(g, ["prize", "prize_name", "grand_prize"]) || (prizes[0] ? prizes[0].name : "");
   var starts = parseDate(firstOf(g, ["starts_at", "start_at", "starts", "start_date", "start"]));
   var ends = parseDate(firstOf(g, ["ends_at", "end_at", "ends", "end_date", "end"]));

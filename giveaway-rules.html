@@ -61,7 +61,7 @@
       // Shown only when no rules were written for this giveaway in the admin app.
       var ends = d.ends_at ? JB.fmtDate(d.ends_at, true) + ' (Eastern)' : 'the end date posted on the giveaway page';
       var draw = d.draw_at ? JB.fmtDate(d.draw_at) : 'shortly after the giveaway ends';
-      var prizes = (d.prizes && d.prizes.length ? d.prizes.map(function (p) { return p.name; }) : [d.prize || 'the prize shown on the giveaway page']);
+      var prizes = (d.prizes && d.prizes.length ? d.prizes.map(function (p) { return (p.quantity > 1 ? p.quantity + ' × ' : '') + p.name; }) : [d.prize || 'the prize shown on the giveaway page']);
       return '# Official rules: ' + d.title + '\n\n' +
         '## Who can enter\nYou must be 18 or older. Void where prohibited.\n\n' +
         '## How to enter\nPurchases at JakeBitt3DPrints events come with giveaway entries. The number of entries is shown on your digital receipt. Open the receipt (scan the QR code or tap the pad at the table) and tap **Claim** to put the entries in your name. Each receipt can be claimed once. Entries can’t be bought, sold or transferred.\n\n' +

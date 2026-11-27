@@ -43,7 +43,7 @@ Or put these in `pb_hooks/jb_secrets.json` (the installer writes it) or as Pocke
 
 ## Field names the hooks read (for the app chat)
 
-**giveaways:** `title`, `slug`, `status` (`draft`/`open`/`closed`/`drawn`), `description`, `prize` (or `prizes` JSON `[{"name","rank"}]`), `starts_at`, `ends_at`, `draw_at`, `rules` (markdown, may use `{title} {prize} {ends} {draw}`), `entry_rules` JSON (`texts`). A giveaway counts as drawn once it has any `giveaway_winners` row. Also accepted: `name`, `start_at`/`end_at`, `draw_date`, `rules_md`, `active`.
+**giveaways:** `title`, `slug`, `status` (`draft`/`open`/`closed`/`drawn`), `description`, `prize` (or `prizes` JSON `[{"name","rank","quantity"}]`; the same prize listed several times in a row is merged into one with a quantity), `starts_at`, `ends_at`, `draw_at`, `rules` (markdown, may use `{title} {prize} {ends} {draw}`), `entry_rules` JSON (`texts`). A giveaway counts as drawn once it has any `giveaway_winners` row. Also accepted: `name`, `start_at`/`end_at`, `draw_date`, `rules_md`, `active`.
 
 **giveaway_entries** written by the server: `giveaway, name, email, phone, source` (`receipt`/`stall_slip`/`admin`), `code, event, note, numbers` (JSON array), `entries, disqualified, customer`. Numbers continue from the highest number already used in that giveaway (reads `numbers`, `first_number`/`last_number` and `number`).
 
