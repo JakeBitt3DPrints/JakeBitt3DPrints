@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Giveaway | JakeBitt3DPrints</title>
+  <meta name="description" content="Enter the JakeBitt3DPrints giveaway — free to enter, no purchase necessary." />
+  <link rel="icon" href="/favicon.ico" type="image/x-icon" />
+  <link rel="canonical" href="https://jakebitt3dprints.com/giveaway" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="JakeBitt3DPrints" />
+  <meta property="og:title" content="Giveaway | JakeBitt3DPrints" />
+  <meta property="og:description" content="Free to enter, no purchase necessary." />
+  <meta property="og:url" content="https://jakebitt3dprints.com/giveaway" />
+  <meta property="og:image" content="https://raw.githubusercontent.com/JakeBitt3DPrints/JakeBitt3DPrints/refs/heads/main/jbprintslogotransparentsmall.png" />
+  <meta name="theme-color" id="themeColor" content="#f5f5f5" />
+  <style>html { background: #f5f5f5; } html[data-theme="dark"] { background: #111827; }</style>
+  <script>
+    (function () {
+      try {
+        var s = localStorage.getItem('theme');
+        if (s === 'dark' || (!s && window.matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.setAttribute('data-theme', 'dark');
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700;9..40,800&family=DM+Serif+Display&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+  <link rel="stylesheet" href="/jb-pages.css" />
+  <style>
+    .prizes { list-style: none; display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
+    .prizes li { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 12px; background: var(--soft); text-align: left; }
+    .prizes .rank { font-weight: 800; color: var(--muted); min-width: 2.2em; }
+    .dates { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; }
+    .toggle-link { background: none; border: none; color: var(--accent); font: 600 .95rem var(--font-body); cursor: pointer; padding: 8px; min-height: 44px; }
+    .winners li { justify-content: space-between; }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <div class="topbar">
+      <a class="brand" href="/"><span class="brand-logo"><img src="/jbprintslogotransparentsmall.png" alt="" width="32" height="32"></span><span class="brand-name">JakeBitt3DPrints</span></a>
+      <button class="icon-btn" id="themeToggle" type="button" aria-label="Dark mode">🌙</button>
+    </div>
+    <div id="view"><div class="card"><div class="spinner" aria-label="Loading"></div></div></div>
+  </div>
+  <div class="foot"><a href="/">Home</a> · <a href="/calendar">Events</a> · <a href="/contact">Contact</a></div>
+
+  <script src="/jb-pages.js"></script>
+  <script>
+  (function () {
+    var view = document.getElementById('view'), esc = JB.esc;
+    var params = new URLSearchParams(location.search);
+    var slug = params.get('g') || '';
+    var presetCode = (params.get('code') || '').trim();
+    var G = null;
+
+    function load() {
+      JB.api(slug ? '/api/giveaway/' + encodeURIComponent(slug) : '/api/giveaway/current').then(function (r) {
+        if (!r.ok) { none(); return; }
+        G = r.data; render();
+      }).catch(function () { view.innerHTML = '<div class="card center"><p>You’re offline. Try again when you’re connected.</p></div>'; });
+    }
+    function none() {
+      view.innerHTML = '<div class="card stack center"><div style="font-size:2.4rem">🎁</div><h1 class="title">No giveaway right now</h1>' +
+        '<p class="muted">Check back soon, or come see us at an event.</p><a class="btn" href="/calendar"><i class="fa-solid fa-calendar-days"></i>Upcoming events</a></div>';
+    }
+    function render() {
+      var t = G.texts || {};
+      document.title = G.title + ' | JakeBitt3DPrints';
+      var html = '<div class="card stack center"><div class="eyebrow">Giveaway</div><h1 class="title">' + esc(t.web_headline || G.title) + '</h1>';
+      if (t.web_intro) html += '<p class="muted">' + esc(t.web_intro) + '</p>';
+      if (G.description) html += '<p class="muted small" style="white-space:pre-line">' + esc(G.description) + '</p>';
+      var dates = '';
+      if (G.ends_at) dates += '<span class="pill gray">Ends ' + esc(JB.fmtDate(G.ends_at)) + '</span>';
+      if (G.draw_at && G.draw_at !== G.ends_at) dates += '<span class="pill gray">Drawing ' + esc(JB.fmtDate(G.draw_at)) + '</span>';
+      if (dates) html += '<div class="dates">' + dates + '</div>';
+      if (G.prizes && G.prizes.length > 1) {
+        html += '<ul class="prizes">' + G.prizes.map(function (p, i) { return '<li><span class="rank">#' + (p.rank || i + 1) + '</span><span>' + esc(p.name) + '</span></li>'; }).join('') + '</ul>';
+      } else if (G.prize) html += '<ul class="prizes"><li><span class="rank"><i class="fa-solid fa-trophy"></i></span><span>' + esc(G.prize) + '</span></li></ul>';
+      html += '</div>';
+
+      if (G.state === 'drawn') {
+        html += '<div class="card stack center"><h2 class="title">Winners</h2>' + (G.winners && G.winners.length ?
+          '<ul class="prizes winners">' + G.winners.map(function (w) { return '<li><b>' + esc(w.name) + '</b><span class="muted">' + esc(w.prize) + '</span></li>'; }).join('') + '</ul>' :
+          '<p class="muted">The winners have been drawn and will be contacted soon.</p>') + '<p class="small muted">Thanks to everyone who entered!</p></div>';
+      } else if (G.state === 'open') {
+        html += '<div class="card"><form id="f" class="stack" novalidate>' +
+          '<div class="field"><label for="fName">Your name</label><input class="input" id="fName" autocomplete="name" required></div>' +
+          '<div class="field"><label for="fEmail">Email <span class="muted" style="font-weight:400">or phone below</span></label><input class="input" id="fEmail" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com"></div>' +
+          '<div class="field"><label for="fPhone">Phone</label><input class="input" id="fPhone" type="tel" inputmode="tel" autocomplete="tel" placeholder="(410) 555-1234"></div>' +
+          '<div id="codeWrap" class="field ' + (presetCode ? '' : 'hidden') + '"><label for="fCode">Code from your card or receipt</label><input class="input" id="fCode" autocomplete="off" autocapitalize="none" spellcheck="false" value="' + esc(presetCode) + '" placeholder="Leave empty for a free entry"></div>' +
+          '<div class="hp" aria-hidden="true"><label>Website<input id="fWeb" tabindex="-1" autocomplete="off"></label></div>' +
+          '<label class="check"><input type="checkbox" id="fAgree"><span>I’m 18 or older and agree to the <a href="/giveaway-rules?g=' + encodeURIComponent(G.slug) + '">giveaway rules</a>.</span></label>' +
+          '<div id="msg"></div><button class="btn green" type="submit" id="fBtn"><i class="fa-solid fa-gift"></i><span id="fBtnText">' + esc(presetCode ? 'Enter my code' : (t.web_button || 'Enter for free')) + '</span></button>' +
+          (presetCode ? '' : '<button class="toggle-link" type="button" id="codeToggle">Have a code from a card or receipt?</button>') +
+          '</form></div>';
+        html += '<p class="center tiny muted">No purchase necessary to enter or win. See the <a href="/giveaway-rules?g=' + encodeURIComponent(G.slug) + '">official rules</a>.</p>';
+      } else if (G.state === 'upcoming') {
+        html += '<div class="card center"><p><b>Entries open ' + esc(JB.fmtDate(G.starts_at)) + '.</b><br><span class="muted">Come back then to enter for free.</span></p></div>';
+      } else {
+        html += '<div class="card center"><p><b>This giveaway has ended.</b><br><span class="muted">Winners will be posted here after the drawing.</span></p></div>';
+      }
+      view.innerHTML = html;
+      var f = document.getElementById('f');
+      if (f) {
+        f.onsubmit = submit;
+        var tg = document.getElementById('codeToggle');
+        if (tg) tg.onclick = function () { document.getElementById('codeWrap').classList.remove('hidden'); tg.classList.add('hidden'); document.getElementById('fCode').focus(); };
+        document.getElementById('fCode').oninput = function () { document.getElementById('fBtnText').textContent = this.value.trim() ? 'Enter my code' : (t.web_button || 'Enter for free'); };
+      }
+    }
+    function submit(ev) {
+      ev.preventDefault();
+      var $ = function (id) { return document.getElementById(id); };
+      var name = $('fName').value.trim(), email = $('fEmail').value.trim(), phone = $('fPhone').value.trim(), code = $('fCode').value.trim(), msg = $('msg'), btn = $('fBtn');
+      if (!name) { msg.innerHTML = '<div class="msg err">Please enter your name.</div>'; return; }
+      if (!email && phone.replace(/\D/g, '').length < 10) { msg.innerHTML = '<div class="msg err">Please enter your email or a phone number so we can reach you if you win.</div>'; return; }
+      if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { msg.innerHTML = '<div class="msg err">That email doesn’t look right.</div>'; return; }
+      if (!$('fAgree').checked) { msg.innerHTML = '<div class="msg err">Please check the box to confirm you’re 18 or older and agree to the rules.</div>'; return; }
+      btn.disabled = true; msg.innerHTML = '';
+      JB.api('/api/giveaway/' + encodeURIComponent(G.slug) + '/enter', { method: 'POST', body: { name: name, email: email, phone: phone, code: code, agree: true, website: $('fWeb').value } }).then(function (r) {
+        btn.disabled = false;
+        if (r.ok) {
+          $('f').parentNode.innerHTML = '<div class="green-box center stack"><div style="font-size:2.2rem">🎉</div><div class="title-line">' + esc(r.data.message || 'You’re in!') + '</div>' +
+            (r.data.numbers_text ? '<div class="numbers">' + esc(r.data.numbers_text) + '</div>' : '') + '<div class="small">Screenshot this page to keep your numbers. Good luck!</div></div>';
+        } else msg.innerHTML = '<div class="msg err">' + esc(JB.errText(r)) + '</div>';
+      }).catch(function () { btn.disabled = false; msg.innerHTML = '<div class="msg err">You’re offline. Try again when you’re connected.</div>'; });
+    }
+    load();
+  })();
+  </script>
+</body>
+</html>

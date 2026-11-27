@@ -2,6 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
+  <!-- Receipt (/r/...) and gift card (/v/...) links: if the host ever serves this page for them, send them to the right page. -->
+  <script>(function(){var m=location.pathname.match(/^\/(r|v)\/([^\/]+)\/?$/);if(m){var q=location.search?'&'+location.search.slice(1):'';location.replace((m[1]==='r'?'/receipt?t=':'/voucher?c=')+m[2].replace(/[^A-Za-z0-9-]/g,'')+q+location.hash);}})();</script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 
   <!-- Google tag (gtag.js) -->

@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Gift card balance | JakeBitt3DPrints</title>
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="referrer" content="no-referrer" />
+  <link rel="icon" href="/favicon.ico" type="image/x-icon" />
+  <link rel="apple-touch-icon" href="/jbprintslogotransparentsmall.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Gift card" />
+  <meta name="theme-color" id="themeColor" content="#f5f5f5" />
+  <style>html { background: #f5f5f5; } html[data-theme="dark"] { background: #111827; }</style>
+  <script>
+    (function () {
+      try {
+        var s = localStorage.getItem('theme');
+        if (s === 'dark' || (!s && window.matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.setAttribute('data-theme', 'dark');
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700;9..40,800&family=DM+Serif+Display&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+  <link rel="stylesheet" href="/jb-pages.css" />
+  <style>
+    .gc {
+      border-radius: 22px; padding: 26px 22px; color: #fff; position: relative; overflow: hidden;
+      background: linear-gradient(135deg, #111827 0%, #1f2937 55%, #374151 100%); box-shadow: var(--shadow);
+      min-height: 200px; display: flex; flex-direction: column; justify-content: space-between; gap: 18px;
+    }
+    .gc.voucher { background: linear-gradient(135deg, #065f46 0%, #047857 55%, #10b981 100%); }
+    .gc.dim { filter: grayscale(.85); opacity: .8; }
+    .gc .top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+    .gc .top img { width: 46px; height: 46px; object-fit: contain; filter: invert(1); }
+    .gc .kind { font-size: .78rem; letter-spacing: .16em; text-transform: uppercase; opacity: .85; font-weight: 700; }
+    .gc .big { font-family: var(--font-head); font-size: clamp(2.2rem, 11vw, 3rem); line-height: 1.05; }
+    .gc .sub { opacity: .9; font-size: .95rem; }
+    .gc .code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .12em; font-size: 1.05rem; opacity: .95; }
+    .status { display: flex; justify-content: center; }
+    #codeIn { text-transform: uppercase; letter-spacing: .1em; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; text-align: center; }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <div class="topbar">
+      <a class="brand" href="/"><span class="brand-logo"><img src="/jbprintslogotransparentsmall.png" alt="" width="32" height="32"></span><span class="brand-name">JakeBitt3DPrints</span></a>
+      <button class="icon-btn" id="themeToggle" type="button" aria-label="Dark mode">🌙</button>
+    </div>
+    <div id="view"><div class="card"><div class="spinner" aria-label="Loading"></div></div></div>
+  </div>
+  <div class="foot">Questions? <a href="mailto:contact@jakebitt3dprints.com">contact@jakebitt3dprints.com</a></div>
+
+  <script src="/jb-pages.js"></script>
+  <script>
+  (function () {
+    var view = document.getElementById('view'), esc = JB.esc, money = JB.money;
+    function readCode() {
+      var m = location.pathname.match(/^\/v\/([^\/?#]+)/);
+      var c = m ? decodeURIComponent(m[1]) : '';
+      if (!c) { try { c = new URLSearchParams(location.search).get('c') || ''; } catch (e) {} }
+      return c.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+    }
+    function pretty(c) { return c.length === 10 ? c.slice(0, 5) + '-' + c.slice(5) : c; }
+    function short(n) { return money(n).replace(/\.00$/, ''); }
+    function masked(c) { return '•••••-•••' + c.slice(-2); }
+
+    function askForm(err, val) {
+      view.innerHTML = '<div class="card stack center"><div class="eyebrow">Gift cards &amp; vouchers</div><h1 class="title">Check your balance</h1>' +
+        '<p class="muted">Type the code from your gift card or voucher.</p>' +
+        '<form id="f" class="stack"><input class="input" id="codeIn" placeholder="XXXXX-XXXXX" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="14" value="' + esc(val || '') + '" aria-label="Code">' +
+        (err ? '<div class="msg err">' + esc(err) + '</div>' : '') +
+        '<button class="btn" type="submit"><i class="fa-solid fa-magnifying-glass"></i>Check balance</button></form></div>';
+      document.getElementById('f').onsubmit = function (ev) {
+        ev.preventDefault();
+        var c = document.getElementById('codeIn').value.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+        if (c.length < 6) { askForm('That code looks too short.', c); return; }
+        try { history.replaceState(null, '', '/v/' + pretty(c)); } catch (e) {}
+        load(c);
+      };
+    }
+
+    function load(code) {
+      view.innerHTML = '<div class="card"><div class="spinner"></div></div>';
+      JB.api('/api/voucher/' + encodeURIComponent(code)).then(function (r) {
+        if (!r.ok) { askForm(JB.errText(r), pretty(code)); return; }
+        JB.cache('jb_voucher_' + code, r.data);
+        show(code, r.data);
+      }).catch(function () {
+        var c = JB.cache('jb_voucher_' + code);
+        if (c) show(code, c, true); else askForm("You're offline. Try again when you're connected.", pretty(code));
+      });
+    }
+
+    function show(code, v, offline) {
+      var gift = v.kind === 'gift_card';
+      var big, sub = '';
+      if (gift) { big = money(v.balance) + ' left'; if (v.amount && v.amount !== v.balance) sub = 'Started at ' + money(v.amount); }
+      else if (v.percent) { big = v.percent + '% off'; }
+      else { big = short(v.amount) + ' off'; }
+      if (!gift && v.min_spend) big += ' ' + short(v.min_spend) + '+';
+      var ready = v.status === 'active' || v.status === 'ready' || v.status === '';
+      var label = ready ? 'Ready to use' : v.status === 'used' || v.status === 'redeemed' ? (gift ? 'Used up' : 'Used') : v.status === 'expired' ? 'Expired' : v.status === 'void' ? 'Not valid' : v.status;
+      var pill = ready ? 'green' : v.status === 'expired' ? 'amber' : 'gray';
+      var html = '';
+      if (offline) html += '<div class="msg info"><i class="fa-solid fa-wifi"></i> Offline — showing the last balance this phone saw.</div>';
+      html += '<div class="gc ' + (gift ? '' : 'voucher') + (ready ? '' : ' dim') + '">' +
+        '<div class="top"><div><div class="kind">' + (gift ? 'Gift card' : 'Voucher') + '</div>' + (v.title && !/^(gift card|voucher)$/i.test(v.title.trim()) ? '<div class="sub">' + esc(v.title) + '</div>' : '') + '</div><img src="/jbprintslogotransparentsmall.png" alt=""></div>' +
+        '<div><div class="big">' + esc(big) + '</div>' + (sub ? '<div class="sub">' + esc(sub) + '</div>' : '') + '</div>' +
+        '<div class="top"><div class="code">' + esc(masked(code)) + '</div>' + (v.expires_at ? '<div class="sub small">' + (v.status === 'expired' ? 'Expired ' : 'Expires ') + esc(JB.fmtDate(v.expires_at)) + '</div>' : '') + '</div></div>';
+      html += '<div class="status"><span class="pill ' + pill + '">' + esc(label) + '</span></div>';
+      html += '<div class="card stack center"><p><b>Use it at any JakeBitt3DPrints event.</b><br><span class="muted">Show this page (or your card) at checkout.</span></p>' +
+        '<a class="btn" href="/calendar"><i class="fa-solid fa-calendar-days"></i>See upcoming events</a>' +
+        '<button class="btn ghost" type="button" id="other">Check a different code</button></div>';
+      view.innerHTML = html;
+      document.getElementById('other').onclick = function () { try { history.replaceState(null, '', '/voucher'); } catch (e) {} askForm(); };
+    }
+
+    JB.registerSW();
+    var code = readCode();
+    if (code) load(code); else askForm();
+  })();
+  </script>
+</body>
+</html>

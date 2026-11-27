@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Your receipt | JakeBitt3DPrints</title>
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="referrer" content="no-referrer" />
+  <link rel="icon" href="/favicon.ico" type="image/x-icon" />
+  <link rel="apple-touch-icon" href="/jbprintslogotransparentsmall.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Receipt" />
+  <meta name="theme-color" id="themeColor" content="#f5f5f5" />
+  <style>html { background: #f5f5f5; } html[data-theme="dark"] { background: #111827; }</style>
+  <script>
+    (function () {
+      try {
+        var s = localStorage.getItem('theme');
+        if (s === 'dark' || (!s && window.matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.setAttribute('data-theme', 'dark');
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700;9..40,800&family=DM+Serif+Display&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+  <link rel="stylesheet" href="/jb-pages.css" />
+  <style>
+    .rc-head { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+    .rc-logo { width: 84px; height: 84px; object-fit: contain; }
+    .rc-meta { color: var(--muted); font-size: .92rem; }
+    .lines { margin-top: 18px; border-top: 1px solid var(--border); }
+    .line { display: flex; justify-content: space-between; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--border); }
+    .line .nm { font-weight: 600; }
+    .line .qty { color: var(--muted); font-weight: 500; }
+    .line .det { color: var(--muted); font-size: .88rem; white-space: pre-line; margin-top: 2px; }
+    .line .amt { white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .line a { font-size: .9rem; font-weight: 600; }
+    .sums { margin-top: 10px; }
+    .sum { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; color: var(--muted); font-variant-numeric: tabular-nums; }
+    .sum.total { color: var(--text); font-weight: 800; font-size: 1.2rem; padding-top: 10px; margin-top: 6px; border-top: 1px solid var(--border); }
+    .sum.paid { font-size: .9rem; }
+    .claim-form { margin-top: 12px; }
+    .claim-form .input { background: var(--bg-alt); }
+    .tip-ios { display: flex; gap: 10px; align-items: flex-start; }
+    .tip-ios i { margin-top: 3px; }
+    .email-row { display: flex; gap: 8px; }
+    .email-row .btn { width: auto; flex-shrink: 0; }
+    .wait { text-align: center; padding: 34px 18px; }
+    .wait .big { font-size: 2.4rem; margin-bottom: 6px; }
+    @media (max-width: 360px) { .save-grid { grid-template-columns: 1fr; } }
+    @media print {
+      @page { margin: 12mm; }
+      html, body, :root[data-theme="dark"] body { background: #fff !important; color: #000 !important; }
+      :root { --text: #000; --muted: #333; --border: #ccc; --bg-alt: #fff; }
+      .topbar, .no-print, .foot, #saveCard, #giveawayCard, #tipCard, #freeEntry { display: none !important; }
+      .card { box-shadow: none !important; border: none !important; padding: 0 !important; }
+      .rc-logo { filter: none !important; }
+      .shell { max-width: none; padding: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <div class="topbar no-print">
+      <a class="brand" href="/"><span class="brand-logo"><img src="/jbprintslogotransparentsmall.png" alt="" width="32" height="32"></span><span class="brand-name">JakeBitt3DPrints</span></a>
+      <button class="icon-btn" id="themeToggle" type="button" aria-label="Dark mode">🌙</button>
+    </div>
+
+    <div id="view"><div class="card"><div class="spinner" aria-label="Loading"></div></div></div>
+  </div>
+  <div class="foot no-print">Questions? <a href="mailto:contact@jakebitt3dprints.com">contact@jakebitt3dprints.com</a> · <a href="/calendar">Upcoming events</a></div>
+
+  <script src="/jb-pages.js"></script>
+  <script>
+  (function () {
+    var view = document.getElementById('view');
+    var esc = JB.esc, money = JB.money;
+    var token = '', receipt = null, imageBlob = null, savedSent = false;
+    var ALPHA = /^[abcdefghjkmnpqrstuvwxyz23456789]{15}$/;
+
+    // ── where did we come from? /r/<token>, /r/now, /receipt?t=<token> ──
+    function readToken() {
+      var m = location.pathname.match(/^\/r\/([^\/?#]+)/);
+      var t = m ? decodeURIComponent(m[1]) : '';
+      if (!t) { try { t = new URLSearchParams(location.search).get('t') || ''; } catch (e) {} }
+      return t.trim().toLowerCase();
+    }
+
+    // ── tap pad: find the receipt on the table ──
+    function tapPad() {
+      view.innerHTML = '<div class="card wait"><div class="spinner"></div><p class="muted">Finding your receipt…</p></div>';
+      var started = Date.now();
+      (function attempt() {
+        JB.api('/api/receipt/now' + location.search).then(function (r) {
+          if (r.ok && r.data.token) {
+            token = r.data.token;
+            try { history.replaceState(null, '', '/r/' + token + location.hash); } catch (e) {}
+            load();
+          } else if (r.status === 404 && Date.now() - started < 10000) {
+            setTimeout(attempt, 1200);
+          } else {
+            view.innerHTML = '<div class="card wait"><div class="big">📱</div><h1 class="title" style="font-size:1.6rem">Ask Jake to show your receipt code</h1>' +
+              '<p class="muted" style="margin:8px 0 18px">We couldn’t find a receipt on the table right now. Scan the QR code on Jake’s screen, or try tapping again.</p>' +
+              '<button class="btn" id="again" type="button"><i class="fa-solid fa-rotate-right"></i>Try again</button></div>';
+            document.getElementById('again').onclick = tapPad;
+          }
+        }).catch(function () {
+          if (Date.now() - started < 10000) setTimeout(attempt, 1500);
+          else { view.innerHTML = '<div class="card wait"><div class="big">📶</div><p>You seem to be offline.</p><button class="btn" id="again" type="button" style="margin-top:14px">Try again</button></div>'; document.getElementById('again').onclick = tapPad; }
+        });
+      })();
+    }
+
+    // ── load a receipt ──
+    var waitTimer = null, waitStarted = 0;
+    function load() {
+      if (!ALPHA.test(token)) { notFound(true); return; }
+      JB.registerSW();
+      JB.api('/api/receipt/' + token).then(function (r) {
+        if (r.ok) { receipt = r.data; JB.cache('jb_receipt_' + token, receipt); render(); return; }
+        if (r.status === 404) { notFound(false); return; }
+        var cached = JB.cache('jb_receipt_' + token);
+        if (cached) { receipt = cached; render(true); return; }
+        view.innerHTML = '<div class="card wait"><p>' + esc(JB.errText(r)) + '</p><button class="btn" type="button" onclick="location.reload()" style="margin-top:14px">Refresh</button></div>';
+      }).catch(function () {
+        var cached = JB.cache('jb_receipt_' + token);
+        if (cached) { receipt = cached; render(true); return; }
+        view.innerHTML = '<div class="card wait"><div class="big">📶</div><p>You’re offline. Your receipt will show up once you’re connected.</p><button class="btn" type="button" onclick="location.reload()" style="margin-top:14px">Refresh</button></div>';
+      });
+    }
+    // Unknown token: the sale may still be uploading from the booth.
+    function notFound(bad) {
+      if (!waitStarted) waitStarted = Date.now();
+      var giveUp = bad || Date.now() - waitStarted > 3 * 60 * 1000;
+      view.innerHTML = '<div class="card wait"><div class="big">🧾</div>' +
+        '<h1 class="title" style="font-size:1.6rem">' + (giveUp ? 'We can’t find this receipt' : 'Your receipt will be ready in a minute') + '</h1>' +
+        '<p class="muted" style="margin:8px 0 18px">' + (giveUp ? 'Check that the link is complete, or ask Jake to show the code again.' : 'It’s still on its way from the booth. Refresh soon, or just keep this page open.') + '</p>' +
+        '<button class="btn" type="button" id="refresh"><i class="fa-solid fa-rotate-right"></i>Refresh</button>' +
+        (giveUp ? '' : '<div class="spinner" style="margin-top:18px;width:22px;height:22px;border-width:2px"></div>') + '</div>';
+      document.getElementById('refresh').onclick = function () { clearTimeout(waitTimer); load(); };
+      if (!giveUp) { clearTimeout(waitTimer); waitTimer = setTimeout(load, 6000); }
+    }
+
+    // ── render ──
+    function render(offline) {
+      var r = receipt;
+      var badge = r.is_refunded ? '<span class="pill red">Refunded</span>' : r.is_exchanged ? '<span class="pill amber">Exchanged</span>' : '';
+      var lines = r.lines.map(function (l) {
+        return '<div class="line"><div><div class="nm">' + esc(l.name) + (l.qty !== 1 ? ' <span class="qty">× ' + esc(l.qty) + '</span>' : '') + '</div>' +
+          (l.details ? '<div class="det">' + esc(l.details) + '</div>' : '') +
+          (l.link ? '<a href="' + esc(l.link) + '">View your gift card <i class="fa-solid fa-arrow-right"></i></a>' : '') +
+          '</div><div class="amt">' + money(l.amount) + '</div></div>';
+      }).join('');
+      var sums = '';
+      if (r.subtotal) sums += sum('Subtotal', money(r.subtotal));
+      if (r.discount_amount) sums += sum('Discount' + (r.discount_percent ? ' (' + r.discount_percent + '%)' : ''), money(-Math.abs(r.discount_amount)));
+      r.adjustments.forEach(function (a) { sums += sum(a.label, a.amount == null ? '✓' : money(a.amount)); });
+      if (r.tip) sums += sum('Tip', money(r.tip));
+      sums += '<div class="sum total"><span>Total</span><span>' + money(r.total) + '</span></div>';
+      if (r.payment_method) sums += '<div class="sum paid"><span>Paid with</span><span>' + esc(r.payment_method) + '</span></div>';
+
+      var html = '';
+      if (offline) html += '<div class="msg info no-print"><i class="fa-solid fa-wifi"></i> Offline copy — saved on this phone.</div>';
+      html += '<div class="card" id="receiptCard"><div class="rc-head">' +
+        '<img class="rc-logo invert-dark" src="/jbprintslogotransparentsmall.png" alt="JakeBitt3DPrints">' +
+        '<h1 class="title">' + esc(thanksWith(r.thanks, r.first_name)) + '</h1>' +
+        '<div class="rc-meta">' + esc(r.date_text || JB.fmtDate(r.created_at, true)) + '<br>Receipt ' + esc(r.receipt_number) + '</div>' + badge +
+        '</div><div class="lines">' + (lines || '<div class="line muted">No items</div>') + '</div><div class="sums">' + sums + '</div></div>';
+
+      html += giveawayHtml(r);
+
+      html += '<div class="card no-print" id="saveCard"><div class="eyebrow" style="margin-bottom:12px">Keep your receipt</div>' +
+        '<div class="save-grid">' +
+        '<button class="btn wide" type="button" id="bEmail"><i class="fa-solid fa-envelope"></i>Email it to me</button>' +
+        '<div class="wide hidden" id="emailBox" style="grid-column:1/-1"><form id="emailForm" class="stack"><div class="email-row">' +
+        '<input class="input" type="email" id="emailIn" inputmode="email" autocomplete="email" placeholder="you@example.com" required aria-label="Email address">' +
+        '<button class="btn" type="submit" id="emailSend">Send</button></div><div id="emailMsg"></div></form></div>' +
+        '<button class="btn" type="button" id="bImage"><i class="fa-solid fa-image"></i>Save as image</button>' +
+        '<button class="btn" type="button" id="bPrint"><i class="fa-solid fa-file-pdf"></i>Save PDF / Print</button>' +
+        '<button class="btn" type="button" id="bShare"><i class="fa-solid fa-arrow-up-from-bracket"></i>Share</button>' +
+        (r.wallet ? '<a class="btn" id="bWallet" href="' + esc(JB.PB + '/api/receipt/' + token + '/pass') + '"><i class="fa-brands fa-apple"></i>Add to Wallet</a>' :
+          '<button class="btn" type="button" id="bCopy"><i class="fa-solid fa-link"></i>Copy link</button>') +
+        '</div><div id="saveMsg" style="margin-top:10px"></div></div>';
+
+      if (isIOSSafari()) html += '<div class="card no-print tip-ios small muted" id="tipCard"><i class="fa-solid fa-mobile-screen-button"></i><div><b>Tip:</b> tap <i class="fa-solid fa-arrow-up-from-bracket"></i> Share in Safari, then <b>Add to Home Screen</b> to keep this receipt one tap away — it even works offline.</div></div>';
+
+      if (r.free_entry) html += '<p class="center tiny muted no-print" id="freeEntry"><a href="/giveaway?g=' + encodeURIComponent(r.free_entry.slug) + '">Free entry into the ' + esc(r.free_entry.title) + '</a> · no purchase necessary</p>';
+
+      view.innerHTML = html;
+      wire();
+      prepareImage();
+      if (location.hash === '#claim') { var b = document.getElementById('claimOpen'); if (b) { b.click(); setTimeout(function () { var g = document.getElementById('giveawayCard'); if (g) g.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 200); } }
+    }
+    function thanksWith(t, first) { t = t || 'Thank you!'; return first ? t.replace(/[\s!.]+$/, '') + ', ' + first + '!' : t; }
+    // escape, then turn bare links into tappable ones
+    function linkify(t) { return esc(t).replace(/https?:\/\/[^\s<]+[^\s<.,)]/g, function (u) { var label = /giveaway-rules/.test(u) ? 'official rules' : u.replace(/^https?:\/\//, ''); return '<a href="' + u + '" target="_blank" rel="noopener" style="color:inherit;font-weight:700">' + label + '</a>'; }); }
+    function sum(label, value) { return '<div class="sum"><span>' + esc(label) + '</span><span>' + esc(value) + '</span></div>'; }
+
+    function giveawayHtml(r) {
+      var g = r.giveaway;
+      if (!g) return '';
+      var inner = '';
+      if (g.status === 'claimable') {
+        inner = '<div class="title-line">' + esc(g.headline) + '</div><div style="margin:4px 0 12px">' + esc(g.line) + '</div>' +
+          '<button class="btn green" type="button" id="claimOpen"><i class="fa-solid fa-gift"></i>' + esc(g.claim_button) + '</button>' +
+          '<form class="claim-form stack hidden" id="claimForm" novalidate>' +
+          '<div class="field"><label for="cName">Your name</label><input class="input" id="cName" autocomplete="name" value="' + esc(r.first_name || '') + '" required></div>' +
+          '<div class="field"><label for="cEmail">Email <span class="muted" style="font-weight:400">or phone below</span></label><input class="input" id="cEmail" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com"></div>' +
+          '<div class="field"><label for="cPhone">Phone</label><input class="input" id="cPhone" type="tel" inputmode="tel" autocomplete="tel" placeholder="(410) 555-1234"></div>' +
+          '<label class="check"><input type="checkbox" id="cAgree"><span>I’m 18 or older and agree to the <a href="/giveaway-rules?g=' + encodeURIComponent(g.slug) + '" target="_blank" rel="noopener">giveaway rules</a>.</span></label>' +
+          '<div id="claimMsg"></div><button class="btn green" type="submit" id="claimBtn">' + esc(g.claim_button) + '</button></form>' +
+          '<div class="tiny" style="margin-top:10px;opacity:.85">' + linkify(g.fine_print) + '</div>';
+      } else if (g.status === 'claimed') {
+        inner = '<div class="title-line"><i class="fa-solid fa-circle-check"></i> Already claimed</div><div style="margin-top:4px">' + esc(g.title) + ' entries:</div><div class="numbers">' + esc(g.numbers_text) + '</div>';
+      } else if (g.status === 'upcoming') {
+        inner = '<div class="title-line">' + esc(g.headline) + '</div><div style="margin-top:4px">' + esc(g.line) + '. Entries open soon — come back to this page to claim them.</div>';
+      } else {
+        inner = '<div class="title-line">' + esc(g.title) + ' has ended</div><div class="small" style="margin-top:4px">Thanks for your purchase! Watch for the next giveaway at our events.</div>';
+      }
+      return '<div class="green-box no-print" id="giveawayCard">' + inner + '</div>';
+    }
+
+    // ── buttons ──
+    function wire() {
+      var $ = function (id) { return document.getElementById(id); };
+      $('bEmail').onclick = function () { $('emailBox').classList.remove('hidden'); $('bEmail').classList.add('hidden'); $('emailIn').focus(); };
+      $('emailForm').onsubmit = function (ev) {
+        ev.preventDefault();
+        var email = $('emailIn').value.trim(), msg = $('emailMsg'), btn = $('emailSend');
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { msg.innerHTML = '<div class="msg err">That email doesn’t look right.</div>'; return; }
+        btn.disabled = true; btn.textContent = 'Sending…'; msg.innerHTML = '';
+        JB.api('/api/receipt/email', { method: 'POST', body: { token: token, email: email } }).then(function (r) {
+          btn.disabled = false; btn.textContent = 'Send';
+          if (r.ok) { msg.innerHTML = '<div class="msg ok"><i class="fa-solid fa-circle-check"></i> Sent! Check your inbox (and spam, just in case).</div>'; savedSent = true; }
+          else msg.innerHTML = '<div class="msg err">' + esc(JB.errText(r)) + '</div>';
+        }).catch(function () { btn.disabled = false; btn.textContent = 'Send'; msg.innerHTML = '<div class="msg err">You’re offline. Try again when you’re connected.</div>'; });
+      };
+      $('bImage').onclick = saveImage;
+      $('bPrint').onclick = function () { markSaved('print'); window.print(); };
+      $('bShare').onclick = function () {
+        var url = location.origin + '/r/' + token;
+        if (navigator.share) {
+          navigator.share({ title: 'My JakeBitt3DPrints receipt', text: 'Receipt ' + (receipt.receipt_number || ''), url: url }).then(function () { markSaved('share'); }).catch(function () {});
+        } else copyLink();
+      };
+      if ($('bCopy')) $('bCopy').onclick = copyLink;
+      if ($('claimOpen')) {
+        $('claimOpen').onclick = function () { $('claimOpen').classList.add('hidden'); $('claimForm').classList.remove('hidden'); var n = $('cName'); (n.value ? $('cEmail') : n).focus(); };
+        $('claimForm').onsubmit = claim;
+      }
+    }
+    function copyLink() {
+      var url = location.origin + '/r/' + token, msg = document.getElementById('saveMsg');
+      function done() { msg.innerHTML = '<div class="msg ok">Link copied. Paste it in Notes or a text to keep it.</div>'; markSaved('copy'); }
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(done, function () { prompt('Copy this link:', url); });
+      else prompt('Copy this link:', url);
+    }
+    function markSaved(how) {
+      if (savedSent) return; savedSent = true;
+      JB.api('/api/receipt/' + token + '/saved', { method: 'POST', body: { how: how } }).catch(function () {});
+    }
+
+    function claim(ev) {
+      ev.preventDefault();
+      var $ = function (id) { return document.getElementById(id); };
+      var name = $('cName').value.trim(), email = $('cEmail').value.trim(), phone = $('cPhone').value.trim(), msg = $('claimMsg'), btn = $('claimBtn');
+      if (!name) { msg.innerHTML = '<div class="msg err">Please enter your name.</div>'; return; }
+      if (!email && phone.replace(/\D/g, '').length < 10) { msg.innerHTML = '<div class="msg err">Please enter your email or a phone number so Jake can reach you if you win.</div>'; return; }
+      if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { msg.innerHTML = '<div class="msg err">That email doesn’t look right.</div>'; return; }
+      if (!$('cAgree').checked) { msg.innerHTML = '<div class="msg err">Please check the box to confirm you’re 18 or older and agree to the rules.</div>'; return; }
+      btn.disabled = true; btn.textContent = 'Claiming…'; msg.innerHTML = '';
+      JB.api('/api/receipt/' + token + '/claim', { method: 'POST', body: { name: name, email: email, phone: phone, agree: true } }).then(function (r) {
+        btn.disabled = false; btn.textContent = receipt.giveaway.claim_button;
+        if (r.ok || (r.status === 409 && r.data.numbers_text)) {
+          var text = r.ok ? (r.data.message || 'You’re in! Your entries: ' + r.data.numbers_text) : 'Already claimed: ' + r.data.numbers_text;
+          document.getElementById('giveawayCard').innerHTML = '<div class="title-line"><i class="fa-solid fa-circle-check"></i> ' + (r.ok ? 'You’re in!' : 'Already claimed') + '</div>' +
+            '<div style="margin:4px 0 2px">' + esc(text) + '</div><div class="numbers">' + esc(r.data.numbers_text) + '</div>';
+          receipt.giveaway.status = 'claimed'; receipt.giveaway.numbers_text = r.data.numbers_text; receipt.giveaway.numbers = r.data.numbers;
+          JB.cache('jb_receipt_' + token, receipt); savedSent = true;
+          prepareImage();
+        } else msg.innerHTML = '<div class="msg err">' + esc(JB.errText(r)) + '</div>';
+      }).catch(function () { btn.disabled = false; btn.textContent = receipt.giveaway.claim_button; msg.innerHTML = '<div class="msg err">You’re offline. Try again when you’re connected.</div>'; });
+    }
+
+    // ── receipt image (drawn on a canvas, always light) ──
+    var logoImg = null;
+    function loadLogo() {
+      if (logoImg) return Promise.resolve(logoImg);
+      return new Promise(function (res) { var i = new Image(); i.onload = function () { logoImg = i; res(i); }; i.onerror = function () { res(null); }; i.src = '/jbprintslogotransparentsmall.png'; });
+    }
+    function prepareImage() {
+      imageBlob = null;
+      var fontsReady = (document.fonts && document.fonts.ready) ? document.fonts.ready : Promise.resolve();
+      Promise.all([fontsReady, loadLogo()]).then(function (v) { return drawReceipt(v[1]); }).then(function (b) { imageBlob = b; }).catch(function () {});
+    }
+    function wrap(ctx, text, maxW) {
+      var out = [];
+      String(text).split('\n').forEach(function (para) {
+        var words = para.split(/\s+/), line = '';
+        words.forEach(function (w) {
+          var t = line ? line + ' ' + w : w;
+          if (ctx.measureText(t).width > maxW && line) { out.push(line); line = w; } else line = t;
+        });
+        out.push(line);
+      });
+      return out;
+    }
+    function drawReceipt(logo) {
+      var r = receipt, W = 720, P = 48, S = 2;
+      var c = document.createElement('canvas'), ctx = c.getContext('2d');
+      var body = '500 22px "DM Sans", system-ui, sans-serif', bold = '700 22px "DM Sans", system-ui, sans-serif', small = '400 18px "DM Sans", system-ui, sans-serif';
+      var ops = [], y = P;
+      function text(t, x, yy, font, color, align) { ops.push(function () { ctx.font = font; ctx.fillStyle = color; ctx.textAlign = align || 'left'; ctx.fillText(t, x, yy); }); }
+      function rule(yy) { ops.push(function () { ctx.fillStyle = '#e5e7eb'; ctx.fillRect(P, yy, W - 2 * P, 2); }); }
+      if (logo) { var lh = 110, lw = logo.width / logo.height * lh; ops.push(function () { ctx.drawImage(logo, (W - lw) / 2, P, lw, lh); }); y += lh + 20; }
+      y += 44; text(thanksWith(r.thanks, r.first_name), W / 2, y, '400 44px "DM Serif Display", Georgia, serif', '#111', 'center');
+      y += 36; text(r.date_text || '', W / 2, y, small, '#4b5563', 'center');
+      y += 28; text('Receipt ' + (r.receipt_number || ''), W / 2, y, small, '#4b5563', 'center');
+      if (r.is_refunded || r.is_exchanged) { y += 34; text(r.is_refunded ? 'REFUNDED' : 'EXCHANGED', W / 2, y, '800 20px "DM Sans", sans-serif', r.is_refunded ? '#b91c1c' : '#b45309', 'center'); }
+      y += 26; rule(y); y += 10;
+      ctx.font = body;
+      r.lines.forEach(function (l) {
+        ctx.font = bold;
+        var nameLines = wrap(ctx, l.name + (l.qty !== 1 ? '  × ' + l.qty : ''), W - 2 * P - 150);
+        nameLines.forEach(function (nl, i) { y += 32; text(nl, P, y, bold, '#111'); if (i === 0) text(money(l.amount), W - P, y, body, '#111', 'right'); });
+        if (l.details) { ctx.font = small; wrap(ctx, l.details, W - 2 * P - 150).forEach(function (dl) { y += 26; text(dl, P, y, small, '#4b5563'); }); }
+        y += 18; rule(y); y += 4;
+      });
+      function srow(label, val, strong) { y += strong ? 40 : 32; text(label, P, y, strong ? '800 28px "DM Sans", sans-serif' : body, strong ? '#111' : '#4b5563'); text(val, W - P, y, strong ? '800 28px "DM Sans", sans-serif' : body, strong ? '#111' : '#4b5563', 'right'); }
+      y += 6;
+      if (r.subtotal) srow('Subtotal', money(r.subtotal));
+      if (r.discount_amount) srow('Discount' + (r.discount_percent ? ' (' + r.discount_percent + '%)' : ''), money(-Math.abs(r.discount_amount)));
+      r.adjustments.forEach(function (a) { srow(a.label, a.amount == null ? '✓' : money(a.amount)); });
+      if (r.tip) srow('Tip', money(r.tip));
+      y += 10; rule(y); srow('Total', money(r.total), true);
+      if (r.payment_method) srow('Paid with', r.payment_method);
+      if (r.giveaway && r.giveaway.status === 'claimed') { y += 44; text('Giveaway entries: ' + r.giveaway.numbers_text, W / 2, y, bold, '#047857', 'center'); }
+      y += 54; text('jakebitt3dprints.com', W / 2, y, small, '#6b7280', 'center');
+      y += P;
+      c.width = W * S; c.height = y * S; ctx.scale(S, S);
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, y);
+      ops.forEach(function (f) { f(); });
+      return new Promise(function (res) { c.toBlob(function (b) { res(b); }, 'image/png'); });
+    }
+    function saveImage() {
+      var msg = document.getElementById('saveMsg');
+      if (!imageBlob) { msg.innerHTML = '<div class="msg info">Getting the image ready…</div>'; Promise.all([loadLogo()]).then(function (v) { return drawReceipt(v[0]); }).then(function (b) { imageBlob = b; msg.innerHTML = ''; saveImage(); }); return; }
+      var name = 'JakeBitt3DPrints-receipt-' + String(receipt.receipt_number || token).replace(/[^A-Za-z0-9-]/g, '') + '.png';
+      var file = null;
+      try { file = new File([imageBlob], name, { type: 'image/png' }); } catch (e) {}
+      if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+        navigator.share({ files: [file], title: 'My receipt' }).then(function () { markSaved('image'); }).catch(function (err) {
+          if (err && err.name !== 'AbortError') download(name);
+        });
+      } else download(name);
+    }
+    function download(name) {
+      var url = URL.createObjectURL(imageBlob), a = document.createElement('a');
+      a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+      markSaved('image');
+      document.getElementById('saveMsg').innerHTML = '<div class="msg ok">Image saved to your downloads.</div>';
+    }
+    function isIOSSafari() {
+      var ua = navigator.userAgent;
+      var ios = /iP(hone|ad|od)/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      var standalone = window.navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+      return ios && !standalone && /Safari/.test(ua) && !/CriOS|FxiOS|EdgiOS|FBAN|FBAV|Instagram|Line\//.test(ua);
+    }
+
+    token = readToken();
+    if (token === 'now') tapPad(); else load();
+  })();
+  </script>
+</body>
+</html>

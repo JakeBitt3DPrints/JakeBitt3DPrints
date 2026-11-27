@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Giveaway rules | JakeBitt3DPrints</title>
+  <meta name="description" content="Official rules for the JakeBitt3DPrints giveaway." />
+  <link rel="icon" href="/favicon.ico" type="image/x-icon" />
+  <link rel="canonical" href="https://jakebitt3dprints.com/giveaway-rules" />
+  <meta name="theme-color" id="themeColor" content="#f5f5f5" />
+  <style>html { background: #f5f5f5; } html[data-theme="dark"] { background: #111827; }</style>
+  <script>
+    (function () {
+      try {
+        var s = localStorage.getItem('theme');
+        if (s === 'dark' || (!s && window.matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.setAttribute('data-theme', 'dark');
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=DM+Serif+Display&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/jb-pages.css" />
+  <style>
+    .shell { max-width: 720px; }
+    .rules h2 { font-family: var(--font-head); font-weight: 400; font-size: 1.5rem; margin: 18px 0 6px; }
+    .rules h3, .rules h4, .rules h5 { font-size: 1.05rem; margin: 16px 0 4px; }
+    .rules p { margin: 8px 0; color: var(--text); }
+    .rules ul, .rules ol { margin: 8px 0 8px 22px; }
+    .rules li { margin: 4px 0; }
+    .rules > :first-child { margin-top: 0; }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <div class="topbar">
+      <a class="brand" href="/"><span class="brand-logo"><img src="/jbprintslogotransparentsmall.png" alt="" width="32" height="32"></span><span class="brand-name">JakeBitt3DPrints</span></a>
+      <button class="icon-btn" id="themeToggle" type="button" aria-label="Dark mode">🌙</button>
+    </div>
+    <div class="card" id="view"><div class="spinner" aria-label="Loading"></div></div>
+  </div>
+  <div class="foot"><a href="/giveaway" id="backLink">Back to the giveaway</a> · <a href="/contact">Contact</a></div>
+
+  <script src="/jb-pages.js"></script>
+  <script>
+  (function () {
+    var view = document.getElementById('view'), esc = JB.esc;
+    var slug = new URLSearchParams(location.search).get('g') || '';
+    function fallback(d) {
+      // Shown only when no rules were written for this giveaway in the admin app.
+      var ends = d.ends_at ? JB.fmtDate(d.ends_at, true) + ' (Eastern)' : 'the end date posted on the giveaway page';
+      var draw = d.draw_at ? JB.fmtDate(d.draw_at) : 'shortly after the giveaway ends';
+      var prizes = (d.prizes && d.prizes.length ? d.prizes.map(function (p) { return p.name; }) : [d.prize || 'the prize shown on the giveaway page']);
+      return '# Official rules: ' + d.title + '\n\n' +
+        '**No purchase necessary to enter or win.** A purchase does not improve your chances of winning compared with entering for free.\n\n' +
+        '## Who can enter\nYou must be 18 or older. Void where prohibited.\n\n' +
+        '## How to enter\n- **Free entry:** fill out the form at jakebitt3dprints.com/giveaway.\n- **With a purchase:** some purchases at JakeBitt3DPrints events come with bonus entries, which you claim from your digital receipt or with the code on your card.\n\n' +
+        '## Dates\nThe giveaway ends ' + ends + '. The winner is drawn at random ' + (d.draw_at ? 'on ' + draw : draw) + '.\n\n' +
+        '## Prizes\n' + prizes.map(function (p) { return '- ' + p; }).join('\n') + '\n\n' +
+        '## Winners\nEach entry gets a number. Winners are picked at random from all valid entry numbers and contacted by email or phone. If a winner can’t be reached within 7 days, another winner may be drawn. Winners are shown on the giveaway page by first name and last initial only.\n\n' +
+        '## Your information\nWe use your name, email and phone only to run this giveaway and contact winners, and remove them after the giveaway is over.\n\n' +
+        '## Sponsor\nJakeBitt3DPrints. Questions: [contact@jakebitt3dprints.com](mailto:contact@jakebitt3dprints.com)';
+    }
+    function show(d) {
+      document.title = 'Rules: ' + d.title + ' | JakeBitt3DPrints';
+      var md = (d.markdown || '').trim() ? d.markdown : fallback(d);
+      view.innerHTML = '<div class="rules">' + JB.markdown(md) + '</div>';
+      document.getElementById('backLink').href = '/giveaway?g=' + encodeURIComponent(d.slug);
+    }
+    function getRules(s) {
+      JB.api('/api/giveaway/' + encodeURIComponent(s) + '/rules').then(function (r) {
+        if (r.ok) show(r.data); else none();
+      }).catch(function () { view.innerHTML = '<p>You’re offline. Try again when you’re connected.</p>'; });
+    }
+    function none() { view.innerHTML = '<h1 class="title">Giveaway rules</h1><p class="muted" style="margin-top:8px">There’s no giveaway running right now.</p>'; }
+    if (slug) getRules(slug);
+    else JB.api('/api/giveaway/current').then(function (r) { if (r.ok) getRules(r.data.slug); else none(); }).catch(none);
+  })();
+  </script>
+</body>
+</html>
