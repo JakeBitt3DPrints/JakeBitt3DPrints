@@ -25,7 +25,9 @@ Check it's running: https://pb.jakebitt3dprints.com/api/jb/ping
 
 ## Settings (optional)
 
-Put these in `pb_hooks/jb_secrets.json` (the installer writes it) or as PocketBase environment variables:
+Easiest: open jakebitt3dprints.com/admin → Settings → Email receipts. The Resend key you saved there is sent to the server automatically when you sign in (stored in the superuser-only `jb_settings` collection; it's never sent back out). "Send test email" checks it works.
+
+Or put these in `pb_hooks/jb_secrets.json` (the installer writes it) or as PocketBase environment variables:
 
 - `RESEND_API_KEY` – turns on email receipts. Without it `/api/receipt/email` answers 404 and the app uses its own key.
 - `RECEIPT_FROM` – default `JakeBitt3DPrints <receipts@receipts.jakebitt3dprints.com>`
@@ -34,8 +36,8 @@ Put these in `pb_hooks/jb_secrets.json` (the installer writes it) or as PocketBa
 
 ## On startup it adds anything missing (never changes or deletes)
 
-- Collections, if missing (all superuser-only): `customers`, `giveaways`, `giveaway_codes`, `giveaway_entries`, `giveaway_winners`, `vouchers`
-- `sales`: `receipt_token` (+ unique index when not empty), `receipt_on_table_until`, `giveaway_code` → giveaway_codes, `customer` → customers, `receipt_claimed_at`
+- Collections, if missing (all superuser-only): `jb_settings`, `customers`, `giveaways`, `giveaway_codes`, `giveaway_entries`, `giveaway_winners`, `vouchers`
+- `sales`: `receipt_token` (+ unique index when not empty), `receipt_on_table_until`, `giveaway_code` → giveaway_codes, `customer` → customers, `receipt_claimed_at`, `receipt_emailed_at` (set whenever the server emails the receipt)
 - `products`: `giveaway_entries`
 - It logs a warning if a private collection has a public list/view rule.
 
@@ -56,7 +58,7 @@ The only way to get entries on the website is claiming the giveaway code on a re
 | `GET /api/receipt/{token}` | public | no fee/source/notes/local_id/customer details |
 | `GET /api/receipt/now?tag=stall` | public | NFC pad; shortens `receipt_on_table_until` to now + 20 s |
 | `POST /api/receipt/email` `{token,email}` | public + superuser | 3/token/h, 20/IP/h (superuser not limited) |
-| `POST /api/receipt/{token}/claim` `{name,email,phone,agree}` | public | the only public way to get entries; returns `all` (every entry the same person has, matched by customer, email or phone) |
+| `POST /api/receipt/{token}/claim` `{name,email,phone,agree,send_receipt}` | public | also emails the receipt when `send_receipt` is true and it wasn't emailed before; the only public way to get entries; returns `all` (every entry the same person has, matched by customer, email or phone) |
 | `POST /api/receipt/{token}/saved` | public | sets `receipt_claimed_at` |
 | `GET /api/receipt/{token}/pass` | public | 501 until Apple Wallet is set up |
 | `POST /api/giveaway/admin/enter` | superuser | errors: `code_used`, `code_not_found`, `already_drawn` |
@@ -64,3 +66,5 @@ The only way to get entries on the website is claiming the giveaway code on a re
 | `GET /api/giveaway/{slug}/rules` | public | `{"markdown": …}` |
 | `GET /api/voucher/{code}` | public | only kind, title, amount, percent, balance, min_spend, expires_at, status |
 | `GET /api/jb/ping`, `GET /api/jb/status` | public / superuser | health check |
+| `GET/POST /api/jb/settings` `{resend_api_key, receipt_from, receipt_reply_to}` | superuser | key is never returned (only `re_…abcd`) |
+| `POST /api/jb/test-email` `{to}` | superuser | sends a test email |

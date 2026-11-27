@@ -3,7 +3,7 @@
 // Loaded with require() from the jb_*.pb.js files. PocketBase v0.23 or newer.
 // This file is NOT auto-loaded by PocketBase (it doesn't end in .pb.js).
 
-var VERSION = "2026.11.27-2";
+var VERSION = "2026.11.27-3";
 
 // ───────────────────────── config ─────────────────────────
 // Every value can be overridden with a PocketBase environment variable, or (easier on
@@ -19,11 +19,31 @@ function secrets() {
   } catch (err) {}
   return _secrets;
 }
+// Settings saved from the admin dashboard (superuser-only "jb_settings" collection).
+function dbSetting(name) {
+  try { var r = $app.findFirstRecordByFilter("jb_settings", "key = {:k}", { k: name }); return r.getString("value") || ""; }
+  catch (err) { return ""; }
+}
+function envSource(name) {
+  try { if ($os.getenv(name)) return "env"; } catch (err) {}
+  if (secrets()[name] != null && String(secrets()[name])) return "file";
+  if (dbSetting(name)) return "server";
+  return "";
+}
 function env(name, fallback) {
   var v = "";
   try { v = $os.getenv(name) || ""; } catch (err) {}
   if (!v) { var s = secrets(); if (s[name] != null) v = String(s[name]); }
+  if (!v) v = dbSetting(name);
   return v || (fallback == null ? "" : fallback);
+}
+function saveSetting(app, name, value) {
+  var rec = null;
+  try { rec = app.findFirstRecordByFilter("jb_settings", "key = {:k}", { k: name }); } catch (err) {}
+  if (!value) { if (rec) app.delete(rec); return; }
+  if (!rec) { rec = new Record(app.findCollectionByNameOrId("jb_settings")); rec.set("key", name); }
+  rec.set("value", value);
+  app.save(rec);
 }
 
 var CFG = {
@@ -633,6 +653,7 @@ function publicReceipt(app, sale) {
     is_refunded: getBool(sale, "is_refunded"),
     is_exchanged: getBool(sale, "is_exchanged"),
     saved: !!getStr(sale, "receipt_claimed_at"),
+    emailed: !!getStr(sale, "receipt_emailed_at"),
     thanks: thanks,
     wallet: false,
     giveaway: null
@@ -746,6 +767,16 @@ function sendResend(to, msg) {
   }
 }
 
+function emailReceipt(app, sale, email) {
+  var token = getStr(sale, "receipt_token");
+  var sent = sendResend(email, receiptEmail(app, sale, token));
+  if (sent.ok) {
+    try { if (hasField(app, CFG.C.sales, "receipt_emailed_at")) { sale.set("receipt_emailed_at", nowIso()); app.save(sale); } }
+    catch (err) { console.log("[jb] mark emailed failed: " + err); }
+  }
+  return sent;
+}
+
 // ───────────────────────── vouchers ─────────────────────────
 function findVoucher(app, code) {
   var c = normVoucherCode(code);
@@ -853,9 +884,14 @@ function ensureSchema(app) {
     { name: "min_spend", type: "number" }, { name: "expires_at", type: "date" }, { name: "status", type: "text" },
     { name: "issued_to", type: "text" }, { name: "note", type: "text" }, { name: "last_receipt", type: "text" }
   ]);
+  var settings = ensure("jb_settings", [{ name: "key", type: "text" }, { name: "value", type: "text", max: 5000 }]);
+  if (settings && (settings.indexes || []).join(" ").indexOf("idx_jb_settings_key") < 0) {
+    try { settings.addIndex("idx_jb_settings_key", true, "key", ""); app.save(settings); } catch (err) { log.push("settings index: " + err); }
+  }
   var sales = coll("sales");
   if (sales) {
     var ch = addFields(sales, [
+      { name: "receipt_emailed_at", type: "date" },
       { name: "receipt_token", type: "text" }, { name: "receipt_on_table_until", type: "date" },
       { name: "giveaway_code", type: "relation", to: "giveaway_codes" }, { name: "customer", type: "relation", to: "customers" },
       { name: "receipt_claimed_at", type: "date" }
@@ -896,7 +932,7 @@ function ensureSchema(app) {
 }
 
 module.exports = {
-  VERSION: VERSION, CFG: CFG, env: env,
+  VERSION: VERSION, CFG: CFG, env: env, envSource: envSource, saveSetting: saveSetting, emailReceipt: emailReceipt,
   str: str, num: num, thanksWith: thanksWith, money: money, esc: esc, nowIso: nowIso, isoPlus: isoPlus, parseDate: parseDate,
   lowerEmail: lowerEmail, validEmail: validEmail, phoneDigits: phoneDigits, firstName: firstName, cleanText: cleanText,
   getStr: getStr, getNum: getNum, getBool: getBool, getJSON: getJSON, hasField: hasField, findOne: findOne, findMany: findMany, findById: findById,

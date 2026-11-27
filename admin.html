@@ -862,11 +862,16 @@ tr:last-child td{border-bottom:none;}
 
       <div class="card" style="margin-bottom:16px">
         <h3>Email receipts (Resend)</h3>
-        <p style="font-size:13px;color:var(--muted);margin-bottom:12px">Get a free API key at resend.com, verify your sending domain, then paste it here. It's saved in this browser only, never in the website's code.</p>
+        <p style="font-size:13px;color:var(--muted);margin-bottom:12px">Get a free API key at resend.com, verify your sending domain, then paste it here. It's saved in this browser and privately on your PocketBase server (so customers can email themselves receipts from the website) — never in the website's code.</p>
+        <div id="serverEmailStatus" style="font-size:13px;margin-bottom:12px;color:var(--muted)">Website email receipts: checking…</div>
         <div class="field"><label>API key</label><input type="password" id="settingResendKey" placeholder="re_..." autocomplete="off" onchange="saveSettingsLocal()"></div>
         <div class="field-row">
           <div class="field"><label>From email</label><input id="settingResendEmail" onchange="saveSettingsLocal()"></div>
           <div class="field"><label>From name</label><input id="settingResendName" onchange="saveSettingsLocal()"></div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">
+          <button class="btn btn-outline btn-sm" type="button" onclick="syncServerEmail(true)">Save to server</button>
+          <button class="btn btn-outline btn-sm" type="button" onclick="testServerEmail()">Send test email</button>
         </div>
       </div>
       </div>
@@ -949,7 +954,40 @@ function loadSettings(){
 }
 let SETTINGS = loadSettings();
 function storeSettings(){ try{ localStorage.setItem(SETTINGS_KEY, JSON.stringify(SETTINGS)); }catch(e){} }
+// Website receipts send email from the server, so the server needs the Resend key too.
+async function syncServerEmail(force){
+  const el = document.getElementById('serverEmailStatus');
+  if(!authToken || !el) return;
+  try{
+    let res = await pbFetch('/api/jb/settings');
+    if(res.status === 404){ el.textContent = 'Website email receipts: update the PocketBase hooks first (run the install command again).'; return; }
+    let st = await res.json();
+    const from = SETTINGS.resendName && SETTINGS.resendEmail ? `${SETTINGS.resendName} <${SETTINGS.resendEmail}>` : '';
+    const keyDiffers = SETTINGS.resendKey && !(st.key_hint && SETTINGS.resendKey.endsWith(st.key_hint.slice(-4)));
+    if(SETTINGS.resendKey && (force || !st.email || (keyDiffers && st.key_source === 'server'))){
+      const body = {resend_api_key: SETTINGS.resendKey};
+      if(from) body.receipt_from = from;
+      res = await pbFetch('/api/jb/settings', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
+      if(!res.ok){ el.innerHTML = `<span style="color:var(--danger,#f87171)">${escapeHtml(await errorText(res, 'Couldn’t save the key to the server.'))}</span>`; return; }
+      st = await res.json();
+      if(force) toast('Saved to server');
+    }
+    el.innerHTML = st.email ? `Website email receipts: <b style="color:#34d399">on</b>${st.key_source && st.key_source!=='server' ? ' (key set on the NAS)' : ''}` :
+      'Website email receipts: <b>off</b> — paste your Resend key above.';
+  }catch(e){ el.textContent = 'Website email receipts: couldn’t check (' + e.message + ')'; }
+}
+async function testServerEmail(){
+  const to = prompt('Send a test email to:', SETTINGS.lastTestEmail || '');
+  if(!to) return;
+  SETTINGS.lastTestEmail = to.trim(); storeSettings();
+  await syncServerEmail();
+  try{
+    const res = await pbFetch('/api/jb/test-email', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({to: to.trim()})});
+    if(res.ok) toast('Test email sent'); else toast(await errorText(res, 'Test email failed'), 'error');
+  }catch(e){ toast(e.message, 'error'); }
+}
 function saveSettingsLocal(){
+  const oldKey = SETTINGS.resendKey, oldFrom = SETTINGS.resendEmail + '|' + SETTINGS.resendName;
   SETTINGS.tips = document.getElementById('settingTips').checked;
   SETTINGS.revenueGoal = parseFloat(document.getElementById('settingRevenueGoal').value)||0;
   SETTINGS.resendKey = document.getElementById('settingResendKey').value.trim();
@@ -958,6 +996,7 @@ function saveSettingsLocal(){
   storeSettings();
   applyTipVisibility(); renderCart(); renderDashboard();
   toast('Saved');
+  if(SETTINGS.resendKey !== oldKey || SETTINGS.resendEmail + '|' + SETTINGS.resendName !== oldFrom) syncServerEmail(true);
 }
 function applyTheme(){
   document.body.setAttribute('data-theme', SETTINGS.dark ? 'dark':'light');
@@ -1180,6 +1219,7 @@ async function enterApp(){
   const t = location.hash.slice(1);
   showTab(TAB_TITLES[t] ? t : 'dashboard', true);
   await refreshAll();
+  syncServerEmail();
 }
 
 function setSync(state, text){

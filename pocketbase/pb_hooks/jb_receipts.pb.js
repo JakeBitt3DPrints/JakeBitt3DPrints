@@ -27,6 +27,43 @@ routerAdd("GET", "/api/jb/status", function (e) {
   return e.json(200, { ok: true, version: jb.VERSION, email: !!jb.CFG.RESEND_KEY(), from: jb.CFG.FROM(), site: jb.CFG.SITE_URL(), schema: jb.ensureSchema($app) });
 }, $apis.requireSuperuserAuth());
 
+// Admin dashboard: save the Resend key etc. on the server (never sent back out).
+routerAdd("GET", "/api/jb/settings", function (e) {
+  var jb = require(__hooks + "/jb_lib.js");
+  var key = jb.CFG.RESEND_KEY();
+  return e.json(200, { email: !!key, key_hint: key ? key.substring(0, 3) + "…" + key.substring(key.length - 4) : "",
+    key_source: jb.envSource("RESEND_API_KEY"), from: jb.CFG.FROM(), reply_to: jb.CFG.REPLY_TO(), version: jb.VERSION });
+}, $apis.requireSuperuserAuth());
+routerAdd("POST", "/api/jb/settings", function (e) {
+  var jb = require(__hooks + "/jb_lib.js");
+  var b = jb.body(e);
+  if (b.resend_api_key != null) {
+    var k = jb.str(b.resend_api_key).trim();
+    if (k && !/^re_[A-Za-z0-9_\-]{8,200}$/.test(k)) return jb.fail(e, 400, "That doesn't look like a Resend API key (it starts with re_).");
+    jb.saveSetting($app, "RESEND_API_KEY", k);
+  }
+  if (b.receipt_from != null) {
+    var f = jb.str(b.receipt_from).trim();
+    if (f && !/@/.test(f)) return jb.fail(e, 400, "The From address needs an email in it.");
+    jb.saveSetting($app, "RECEIPT_FROM", f);
+  }
+  if (b.receipt_reply_to != null) {
+    var rt = jb.str(b.receipt_reply_to).trim();
+    if (rt && !jb.validEmail(rt)) return jb.fail(e, 400, "Reply-to isn't a valid email.");
+    jb.saveSetting($app, "RECEIPT_REPLY_TO", rt);
+  }
+  var key = jb.CFG.RESEND_KEY();
+  return e.json(200, { ok: true, email: !!key, key_source: jb.envSource("RESEND_API_KEY"), from: jb.CFG.FROM() });
+}, $apis.requireSuperuserAuth());
+routerAdd("POST", "/api/jb/test-email", function (e) {
+  var jb = require(__hooks + "/jb_lib.js");
+  var to = jb.lowerEmail(jb.body(e).to);
+  if (!jb.validEmail(to)) return jb.fail(e, 400, "Enter a valid email to send the test to.");
+  var r = jb.sendResend(to, { subject: "Test from your JakeBitt3DPrints receipts", html: "<p>Email receipts are working. 🎉</p>", text: "Email receipts are working." });
+  if (!r.ok) return jb.fail(e, r.status || 502, r.detail ? "Resend said: " + r.detail : (r.error || "email_failed"));
+  return e.json(200, { ok: true });
+}, $apis.requireSuperuserAuth());
+
 // ════════════════════════ RECEIPTS ════════════════════════
 
 // NFC tap pad on the table: newest sale whose receipt is "on the table".
@@ -96,8 +133,7 @@ routerAdd("POST", "/api/receipt/email", function (e) {
   var sale = jb.findSaleByToken($app, token);
   if (!sale) { if (!admin) jb.countMiss(jb.clientIP(e)); return jb.fail(e, 404, "receipt_not_found"); }
   if (!jb.CFG.RESEND_KEY()) return jb.fail(e, 404, "email_not_configured");
-  var msg = jb.receiptEmail($app, sale, token);
-  var sent = jb.sendResend(email, msg);
+  var sent = jb.emailReceipt($app, sale, email);
   if (!sent.ok) return jb.fail(e, sent.status || 502, sent.error || "email_failed");
   if (!admin) {
     var cust = jb.findOrCreateCustomer($app, jb.getStr(sale, "customer_name"), email, "", "Saved a receipt online");
@@ -135,7 +171,19 @@ routerAdd("POST", "/api/receipt/{token}/claim", function (e) {
   jb.markClaimed($app, sale);
   var texts = jb.renderTexts(r.info, r.numbers.length, r.numbers);
   var all = jb.personEntries($app, gw.g.id, r.entry);
-  return e.json(200, { ok: true, numbers: r.numbers, numbers_text: r.numbers_text, message: texts.web_thanks, all: all });
+  // Email the receipt too (checkbox on by default), unless it was already emailed.
+  var emailed = false, emailError = "";
+  var wantEmail = b.send_receipt !== false && b.send_receipt !== "false" && b.send_receipt !== 0;
+  if (wantEmail && email && !jb.getStr(sale, "receipt_emailed_at")) {
+    if (!jb.CFG.RESEND_KEY()) emailError = "email_not_configured";
+    else if (!jb.rateLimit("mailtok:" + jb.getStr(sale, "receipt_token"), 3, 3600)) emailError = "rate_limited";
+    else {
+      var fresh = jb.findById($app, "sales", sale.id) || sale;
+      var sent = jb.emailReceipt($app, fresh, email);
+      emailed = !!sent.ok; if (!sent.ok) emailError = sent.error || "email_failed";
+    }
+  }
+  return e.json(200, { ok: true, numbers: r.numbers, numbers_text: r.numbers_text, message: texts.web_thanks, all: all, emailed: emailed, email_error: emailError });
 });
 
 // ════════════════════════ GIVEAWAY ════════════════════════
