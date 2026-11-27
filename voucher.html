@@ -23,7 +23,6 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700;9..40,800&family=DM+Serif+Display&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
   <link rel="stylesheet" href="/jb-pages.css" />
   <style>
     .gc {
@@ -47,7 +46,7 @@
   <div class="shell">
     <div class="topbar">
       <a class="brand" href="/"><span class="brand-logo"><img src="/jbprintslogotransparentsmall.png" alt="" width="32" height="32"></span><span class="brand-name">JakeBitt3DPrints</span></a>
-      <button class="icon-btn" id="themeToggle" type="button" aria-label="Dark mode">🌙</button>
+      <button class="icon-btn" id="themeToggle" type="button" aria-label="Dark mode"></button>
     </div>
     <div id="view"><div class="card"><div class="spinner" aria-label="Loading"></div></div></div>
   </div>
@@ -55,8 +54,12 @@
 
   <script src="/jb-pages.js"></script>
   <script>
+  // An older copy of jb-pages.js can be served once from an old offline cache right after an update: reload once to get the new one.
+  if (!window.JB || !JB.icon) { try { if (!sessionStorage.getItem('jb_rl')) { sessionStorage.setItem('jb_rl', '1'); location.reload(); } } catch (e) {} }
+  </script>
+  <script>
   (function () {
-    var view = document.getElementById('view'), esc = JB.esc, money = JB.money;
+    var view = document.getElementById('view'), esc = JB.esc, money = JB.money, I = JB.icon;
     function readCode() {
       var m = location.pathname.match(/^\/v\/([^\/?#]+)/);
       var c = m ? decodeURIComponent(m[1]) : '';
@@ -68,11 +71,11 @@
     function masked(c) { return '•••••-•••' + c.slice(-2); }
 
     function askForm(err, val) {
-      view.innerHTML = '<div class="card stack center"><div class="eyebrow">Gift cards &amp; vouchers</div><h1 class="title">Check your balance</h1>' +
+      view.innerHTML = '<div class="card stack center"><div class="badge-ic">' + I('gift') + '</div><div class="eyebrow">Gift cards &amp; vouchers</div><h1 class="title">Check your balance</h1>' +
         '<p class="muted">Type the code from your gift card or voucher.</p>' +
         '<form id="f" class="stack"><input class="input" id="codeIn" placeholder="XXXXX-XXXXX" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="14" value="' + esc(val || '') + '" aria-label="Code">' +
         (err ? '<div class="msg err">' + esc(err) + '</div>' : '') +
-        '<button class="btn" type="submit"><i class="fa-solid fa-magnifying-glass"></i>Check balance</button></form></div>';
+        '<button class="btn" type="submit">' + I('search') + 'Check balance</button></form></div>';
       document.getElementById('f').onsubmit = function (ev) {
         ev.preventDefault();
         var c = document.getElementById('codeIn').value.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
@@ -105,16 +108,16 @@
       var label = ready ? 'Ready to use' : v.status === 'used' || v.status === 'redeemed' ? (gift ? 'Used up' : 'Used') : v.status === 'expired' ? 'Expired' : v.status === 'void' ? 'Not valid' : v.status;
       var pill = ready ? 'green' : v.status === 'expired' ? 'amber' : 'gray';
       var html = '';
-      if (offline) html += '<div class="msg info"><i class="fa-solid fa-wifi"></i> Offline — showing the last balance this phone saw.</div>';
+      if (offline) html += '<div class="msg info">' + I('offline', 'sm') + ' Offline. Showing the last balance this phone saw.</div>';
       html += '<div class="gc ' + (gift ? '' : 'voucher') + (ready ? '' : ' dim') + '">' +
         '<div class="top"><div><div class="kind">' + (gift ? 'Gift card' : 'Voucher') + '</div>' + (v.title && !/^(gift card|voucher)$/i.test(v.title.trim()) ? '<div class="sub">' + esc(v.title) + '</div>' : '') + '</div><img src="/jbprintslogotransparentsmall.png" alt=""></div>' +
         '<div><div class="big">' + esc(big) + '</div>' + (sub ? '<div class="sub">' + esc(sub) + '</div>' : '') + '</div>' +
         '<div class="top"><div class="code">' + esc(masked(code)) + '</div>' + (v.expires_at ? '<div class="sub small">' + (v.status === 'expired' ? 'Expired ' : 'Expires ') + esc(JB.fmtDate(v.expires_at)) + '</div>' : '') + '</div></div>';
-      html += '<div class="status"><span class="pill ' + pill + '">' + esc(label) + '</span></div>';
+      html += '<div class="status"><span class="pill ' + pill + '" style="display:inline-flex;gap:6px;align-items:center">' + I(ready ? 'check' : v.status === 'expired' ? 'clock' : 'alert', 'sm') + esc(label) + '</span></div>';
       html += '<div class="card stack center"><p><b>Use it at any JakeBitt3DPrints event.</b><br><span class="muted">Show this page (or your card) at checkout.</span></p>' +
-        '<a class="btn" href="/calendar"><i class="fa-solid fa-calendar-days"></i>See upcoming events</a>' +
-        '<button class="btn ghost" type="button" id="other">Check a different code</button></div>';
+        '<button class="btn ghost" type="button" id="other">' + I('search') + 'Check a different code</button></div><div id="ev"></div>';
       view.innerHTML = html;
+      JB.eventsCard(document.getElementById('ev'), { title: 'Use it at our next event' });
       document.getElementById('other').onclick = function () { try { history.replaceState(null, '', '/voucher'); } catch (e) {} askForm(); };
     }
 

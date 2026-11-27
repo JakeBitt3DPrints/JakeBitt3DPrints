@@ -29,22 +29,33 @@
     .rules ul, .rules ol { margin: 8px 0 8px 22px; }
     .rules li { margin: 4px 0; }
     .rules > :first-child { margin-top: 0; }
+    .rules-head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; padding-bottom: 14px; border-bottom: 1px solid var(--border); }
+    .rules-head .badge-ic { margin: 0; width: 48px; height: 48px; border-radius: 14px; }
+    .rules-head .badge-ic .ic { width: 24px; height: 24px; }
+    .rules h2 { display: flex; align-items: center; gap: 8px; }
+    @media print { .topbar, .foot, #backTop, .no-print { display: none !important; } .card { box-shadow: none; border: none; } }
   </style>
 </head>
 <body>
   <div class="shell">
     <div class="topbar">
       <a class="brand" href="/"><span class="brand-logo"><img src="/jbprintslogotransparentsmall.png" alt="" width="32" height="32"></span><span class="brand-name">JakeBitt3DPrints</span></a>
-      <button class="icon-btn" id="themeToggle" type="button" aria-label="Dark mode">🌙</button>
+      <button class="icon-btn" id="themeToggle" type="button" aria-label="Dark mode"></button>
     </div>
+    <a class="chip-btn" href="/giveaway" id="backTop" style="align-self:flex-start;text-decoration:none;margin-top:0"></a>
     <div class="card" id="view"><div class="spinner" aria-label="Loading"></div></div>
   </div>
   <div class="foot"><a href="/giveaway" id="backLink">Back to the giveaway</a> · <a href="/contact">Contact</a></div>
 
   <script src="/jb-pages.js"></script>
   <script>
+  // An older copy of jb-pages.js can be served once from an old offline cache right after an update: reload once to get the new one.
+  if (!window.JB || !JB.icon) { try { if (!sessionStorage.getItem('jb_rl')) { sessionStorage.setItem('jb_rl', '1'); location.reload(); } } catch (e) {} }
+  </script>
+  <script>
   (function () {
-    var view = document.getElementById('view'), esc = JB.esc;
+    var view = document.getElementById('view'), esc = JB.esc, I = JB.icon;
+    document.getElementById('backTop').innerHTML = I('back', 'sm') + 'Back to the giveaway';
     var slug = new URLSearchParams(location.search).get('g') || '';
     function fallback(d) {
       // Shown only when no rules were written for this giveaway in the admin app.
@@ -63,15 +74,18 @@
     function show(d) {
       document.title = 'Rules: ' + d.title + ' | JakeBitt3DPrints';
       var md = (d.markdown || '').trim() ? d.markdown : fallback(d);
-      view.innerHTML = '<div class="rules">' + JB.markdown(md) + '</div>';
-      document.getElementById('backLink').href = '/giveaway?g=' + encodeURIComponent(d.slug);
+      view.innerHTML = '<div class="rules-head"><span class="badge-ic green">' + I('list') + '</span><div><div class="eyebrow">Official rules</div><div style="font-weight:700">' + esc(d.title) + '</div></div>' +
+        '<button class="icon-btn no-print" type="button" id="printRules" aria-label="Print the rules" style="margin-left:auto">' + I('printer') + '</button></div>' +
+        '<div class="rules">' + JB.markdown(md) + '</div>';
+      document.getElementById('printRules').onclick = function () { window.print(); };
+      document.getElementById('backLink').href = document.getElementById('backTop').href = '/giveaway?g=' + encodeURIComponent(d.slug);
     }
     function getRules(s) {
       JB.api('/api/giveaway/' + encodeURIComponent(s) + '/rules').then(function (r) {
         if (r.ok) show(r.data); else none();
       }).catch(function () { view.innerHTML = '<p>You’re offline. Try again when you’re connected.</p>'; });
     }
-    function none() { view.innerHTML = '<h1 class="title">Giveaway rules</h1><p class="muted" style="margin-top:8px">There’s no giveaway running right now.</p>'; }
+    function none() { view.innerHTML = '<div class="center stack"><div class="badge-ic">' + I('list') + '</div><h1 class="title">Giveaway rules</h1><p class="muted">There’s no giveaway running right now.</p></div>'; }
     if (slug) getRules(slug);
     else JB.api('/api/giveaway/current').then(function (r) { if (r.ok) getRules(r.data.slug); else none(); }).catch(none);
   })();

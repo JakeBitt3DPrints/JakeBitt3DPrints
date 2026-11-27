@@ -26,79 +26,172 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700;9..40,800&family=DM+Serif+Display&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
   <link rel="stylesheet" href="/jb-pages.css" />
   <style>
-    .prizes { list-style: none; display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
-    .prizes li { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 12px; background: var(--soft); text-align: left; }
-    .prizes .rank { font-weight: 800; color: var(--muted); min-width: 2.2em; }
+    .hero { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 10px; position: relative; overflow: hidden; }
+    .hero::before {
+      content: ''; position: absolute; inset: 0 0 auto 0; height: 120px; pointer-events: none;
+      background: radial-gradient(60% 100% at 50% 0%, rgba(16,185,129,.18), transparent 70%);
+    }
+    .hero > * { position: relative; }
+    .state-pill { display: inline-flex; align-items: center; gap: 6px; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; animation: pulse 1.6s ease-in-out infinite; }
+    @keyframes pulse { 50% { opacity: .35; } }
     .dates { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; }
-    .toggle-link { background: none; border: none; color: var(--accent); font: 600 .95rem var(--font-body); cursor: pointer; padding: 8px; min-height: 44px; }
-    .winners li { justify-content: space-between; }
-    .steps { margin: 4px 0 0 20px; display: flex; flex-direction: column; gap: 10px; }
+    .dates .pill { display: inline-flex; align-items: center; gap: 6px; }
+    .prizes { list-style: none; display: flex; flex-direction: column; gap: 10px; }
+    .prize { display: flex; gap: 14px; align-items: center; padding: 12px 14px; border-radius: 16px; background: var(--soft); }
+    .medal { width: 44px; height: 44px; border-radius: 14px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; color: #fff; }
+    .medal.r1 { background: linear-gradient(135deg, #f59e0b, #d97706); }
+    .medal.r2 { background: linear-gradient(135deg, #9ca3af, #6b7280); }
+    .medal.r3 { background: linear-gradient(135deg, #c2763a, #92400e); }
+    .medal.rx { background: linear-gradient(135deg, #6366f1, #4338ca); }
+    .prize .place { font-size: .75rem; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+    .prize .pname { font-weight: 700; font-size: 1.02rem; }
+    .steps { list-style: none; display: flex; flex-direction: column; gap: 14px; }
+    .steps li { display: flex; gap: 14px; align-items: flex-start; }
+    .step-ic { width: 44px; height: 44px; border-radius: 14px; background: var(--soft); display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; position: relative; }
+    .step-ic b { position: absolute; top: -6px; right: -6px; width: 20px; height: 20px; border-radius: 50%; background: var(--btn); color: var(--btn-text); font-size: .72rem; display: flex; align-items: center; justify-content: center; }
+    .steps .t { font-weight: 700; }
+    .steps .s { color: var(--muted); font-size: .92rem; }
+    .mine .numbers { font-size: 1.15rem; word-break: break-word; }
+    .winner { display: flex; gap: 14px; align-items: center; padding: 12px 0; }
+    .winner + .winner { border-top: 1px solid var(--border); }
+    .winner .wn { font-weight: 700; font-size: 1.05rem; }
   </style>
 </head>
 <body>
   <div class="shell">
     <div class="topbar">
       <a class="brand" href="/"><span class="brand-logo"><img src="/jbprintslogotransparentsmall.png" alt="" width="32" height="32"></span><span class="brand-name">JakeBitt3DPrints</span></a>
-      <button class="icon-btn" id="themeToggle" type="button" aria-label="Dark mode">🌙</button>
+      <button class="icon-btn" id="themeToggle" type="button" aria-label="Dark mode"></button>
     </div>
     <div id="view"><div class="card"><div class="spinner" aria-label="Loading"></div></div></div>
   </div>
-  <div class="foot"><a href="/">Home</a> · <a href="/calendar">Events</a> · <a href="/contact">Contact</a></div>
+  <div class="foot"><a href="/">Home</a> · <a href="/calendar">Events</a> · <a href="/receipt">My receipts</a> · <a href="/contact">Contact</a></div>
 
   <script src="/jb-pages.js"></script>
   <script>
+  // An older copy of jb-pages.js can be served once from an old offline cache right after an update: reload once to get the new one.
+  if (!window.JB || !JB.icon) { try { if (!sessionStorage.getItem('jb_rl')) { sessionStorage.setItem('jb_rl', '1'); location.reload(); } } catch (e) {} }
+  </script>
+  <script>
   (function () {
-    var view = document.getElementById('view'), esc = JB.esc;
-    var params = new URLSearchParams(location.search);
-    var slug = params.get('g') || '';
-        var G = null;
+    var view = document.getElementById('view'), esc = JB.esc, I = JB.icon;
+    var slug = new URLSearchParams(location.search).get('g') || '';
+    var G = null, timer = null;
 
     function load() {
       JB.api(slug ? '/api/giveaway/' + encodeURIComponent(slug) : '/api/giveaway/current').then(function (r) {
         if (!r.ok) { none(); return; }
         G = r.data; render();
-      }).catch(function () { view.innerHTML = '<div class="card center"><p>You’re offline. Try again when you’re connected.</p></div>'; });
+      }).catch(function () {
+        view.innerHTML = '<div class="card wait center stack"><div class="badge-ic">' + I('offline') + '</div><p>You’re offline. Try again when you’re connected.</p>' +
+          '<button class="btn" type="button" onclick="location.reload()">' + I('refresh') + 'Try again</button></div>';
+      });
     }
     function none() {
-      view.innerHTML = '<div class="card stack center"><div style="font-size:2.4rem">🎁</div><h1 class="title">No giveaway right now</h1>' +
-        '<p class="muted">Check back soon, or come see us at an event.</p><a class="btn" href="/calendar"><i class="fa-solid fa-calendar-days"></i>Upcoming events</a></div>';
+      view.innerHTML = '<div class="card stack center"><div class="badge-ic">' + I('gift') + '</div><h1 class="title">No giveaway right now</h1>' +
+        '<p class="muted">Check back soon, or come see us at an event.</p></div><div id="ev"></div>';
+      JB.eventsCard(document.getElementById('ev'));
     }
+
+    function countdownHtml(target, label) {
+      var c = JB.countdown(target);
+      if (!c) return '';
+      return '<div class="stack" style="gap:6px;width:100%"><div class="eyebrow">' + esc(label) + '</div><div class="countdown" id="cd">' +
+        '<div><b>' + c.d + '</b><span>days</span></div><div><b>' + c.h + '</b><span>hours</span></div><div><b>' + c.m + '</b><span>min</span></div></div></div>';
+    }
+    function tick(target) {
+      clearInterval(timer);
+      timer = setInterval(function () {
+        var el = document.getElementById('cd'); if (!el) return clearInterval(timer);
+        var c = JB.countdown(target);
+        if (!c) { clearInterval(timer); load(); return; }
+        var b = el.querySelectorAll('b'); b[0].textContent = c.d; b[1].textContent = c.h; b[2].textContent = c.m;
+      }, 15000);
+    }
+
+    function prizesHtml() {
+      var list = G.prizes && G.prizes.length ? G.prizes : (G.prize ? [{ name: G.prize, rank: 1 }] : []);
+      if (!list.length) return '';
+      var place = ['Grand prize', '2nd prize', '3rd prize'];
+      return '<div class="card"><div class="card-head">' + I('gift') + '<span>' + (list.length > 1 ? 'Prizes' : 'The prize') + '</span></div><ul class="prizes">' +
+        list.map(function (p, i) {
+          var rank = p.rank || i + 1;
+          return '<li class="prize"><span class="medal ' + (rank <= 3 ? 'r' + rank : 'rx') + '">' + I(rank === 1 ? 'trophy' : 'award') + '</span><div>' +
+            (list.length > 1 ? '<div class="place">' + esc(place[rank - 1] || rank + 'th prize') + '</div>' : '') + '<div class="pname">' + esc(p.name) + '</div></div></li>';
+        }).join('') + '</ul></div>';
+    }
+
+    // Entries from receipts saved on this phone (no login needed, and nothing leaves the phone).
+    function mineHtml() {
+      var mine = JB.savedReceipts().filter(function (x) { return x.g === G.slug; });
+      if (!mine.length) return '';
+      var claimed = mine.filter(function (x) { return x.gs === 'claimed'; });
+      var toClaim = mine.filter(function (x) { return x.gs === 'claimable'; });
+      var best = claimed.reduce(function (a, x) { return (x.ga || x.ge || 0) > (a ? (a.ga || a.ge || 0) : -1) ? x : a; }, null);
+      var html = '<div class="green-box mine stack" style="gap:8px"><div class="title-line" style="display:flex;gap:8px;align-items:center">' + I('ticket') + 'Your entries</div>';
+      if (best) {
+        var count = best.ga || best.ge || 0, nums = best.gan || best.gn;
+        html += '<div><b style="font-size:1.6rem">' + count + '</b> ' + (count === 1 ? 'entry' : 'entries') + '</div>' + (nums ? '<div class="numbers">' + esc(nums) + '</div>' : '');
+      }
+      if (toClaim.length) {
+        html += '<a class="btn green" href="/r/' + esc(toClaim[0].t) + '#claim">' + I('gift') + 'Claim ' + (toClaim.length === 1 ? 'the entries on receipt ' + esc(toClaim[0].n) : toClaim.length + ' receipts with entries') + '</a>';
+      }
+      html += '<a class="linkbtn" style="display:inline-flex;gap:6px;align-items:center;color:inherit;font-weight:700;text-decoration:none" href="/receipt">' + I('receipt', 'sm') + 'My receipts' + I('chevron', 'sm') + '</a></div>';
+      return html;
+    }
+
+    function stepsHtml() {
+      var steps = [
+        ['bag', 'Shop at a JakeBitt3DPrints event', 'Purchases come with giveaway entries.'],
+        ['qr', 'Open your digital receipt', 'Scan the QR code on Jake’s screen or tap your phone on the pad at the table.'],
+        ['ticket', 'Tap Claim', 'Your entries go in your name. Every receipt you claim adds more.']
+      ];
+      return '<div class="card"><div class="card-head">' + I('sparkles') + '<span>How to get entries</span></div><ol class="steps">' +
+        steps.map(function (s, i) { return '<li><span class="step-ic">' + I(s[0]) + '<b>' + (i + 1) + '</b></span><div><div class="t">' + esc(s[1]) + '</div><div class="s">' + esc(s[2]) + '</div></div></li>'; }).join('') +
+        '</ol></div>';
+    }
+
     function render() {
       var t = G.texts || {};
       document.title = G.title + ' | JakeBitt3DPrints';
-      var html = '<div class="card stack center"><div class="eyebrow">Giveaway</div><h1 class="title">' + esc(t.web_headline || G.title) + '</h1>';
-      if (t.web_intro) html += '<p class="muted">' + esc(t.web_intro) + '</p>';
+      var state = G.state === 'open' ? '<span class="pill green state-pill"><span class="dot"></span>Open now</span>' :
+        G.state === 'upcoming' ? '<span class="pill amber state-pill">' + I('clock', 'sm') + 'Starting soon</span>' :
+        G.state === 'drawn' ? '<span class="pill gray state-pill">' + I('trophy', 'sm') + 'Winners drawn</span>' :
+        '<span class="pill gray state-pill">' + I('clock', 'sm') + 'Ended</span>';
+      var html = '<div class="card hero"><div class="badge-ic green">' + I('gift') + '</div>' + state +
+        '<h1 class="title">' + esc(t.web_headline || G.title) + '</h1>';
+      if (t.web_intro && G.state !== 'drawn') html += '<p class="muted">' + esc(t.web_intro) + '</p>';
       if (G.description) html += '<p class="muted small" style="white-space:pre-line">' + esc(G.description) + '</p>';
+      var target = null;
+      if (G.state === 'open' && G.ends_at) { html += countdownHtml(G.ends_at, 'Entries close in'); target = G.ends_at; }
+      else if (G.state === 'upcoming' && G.starts_at) { html += countdownHtml(G.starts_at, 'Starts in'); target = G.starts_at; }
       var dates = '';
-      if (G.ends_at) dates += '<span class="pill gray">Ends ' + esc(JB.fmtDate(G.ends_at)) + '</span>';
-      if (G.draw_at && G.draw_at !== G.ends_at) dates += '<span class="pill gray">Drawing ' + esc(JB.fmtDate(G.draw_at)) + '</span>';
+      if (G.ends_at) dates += '<span class="pill gray">' + I('calendar', 'sm') + (G.state === 'open' || G.state === 'upcoming' ? 'Ends ' : 'Ended ') + esc(JB.fmtDate(G.ends_at)) + '</span>';
+      if (G.draw_at && G.draw_at !== G.ends_at) dates += '<span class="pill gray">' + I('trophy', 'sm') + 'Drawing ' + esc(JB.fmtDate(G.draw_at)) + '</span>';
       if (dates) html += '<div class="dates">' + dates + '</div>';
-      if (G.prizes && G.prizes.length > 1) {
-        html += '<ul class="prizes">' + G.prizes.map(function (p, i) { return '<li><span class="rank">#' + (p.rank || i + 1) + '</span><span>' + esc(p.name) + '</span></li>'; }).join('') + '</ul>';
-      } else if (G.prize) html += '<ul class="prizes"><li><span class="rank"><i class="fa-solid fa-trophy"></i></span><span>' + esc(G.prize) + '</span></li></ul>';
       html += '</div>';
 
       if (G.state === 'drawn') {
-        html += '<div class="card stack center"><h2 class="title">Winners</h2>' + (G.winners && G.winners.length ?
-          '<ul class="prizes winners">' + G.winners.map(function (w) { return '<li><b>' + esc(w.name) + '</b><span class="muted">' + esc(w.prize) + '</span></li>'; }).join('') + '</ul>' :
-          '<p class="muted">The winners have been drawn and will be contacted soon.</p>') + '<p class="small muted">Thanks to everyone who entered!</p></div>';
-      } else if (G.state === 'open') {
-        html += '<div class="card stack"><h2 class="title center">How to get entries</h2><ol class="steps">' +
-          '<li><b>Shop at a JakeBitt3DPrints event.</b> Purchases come with giveaway entries.</li>' +
-          '<li><b>Open your digital receipt.</b> Scan the QR code on Jake’s screen or tap your phone on the pad at the table.</li>' +
-          '<li><b>Tap Claim</b> on the receipt to put the entries in your name.</li></ol>' +
-          '<p class="small muted center">Every receipt you claim adds more entries under your name. Open any of your receipts to see all your entry numbers.</p>' +
-          '<a class="btn" href="/calendar"><i class="fa-solid fa-calendar-days"></i>Find the next event</a></div>';
-        html += '<p class="center tiny muted">18+. See the <a href="/giveaway-rules?g=' + encodeURIComponent(G.slug) + '">official rules</a>.</p>';
-      } else if (G.state === 'upcoming') {
-        html += '<div class="card center"><p><b>Entries open ' + esc(JB.fmtDate(G.starts_at)) + '.</b><br><span class="muted">Purchases from then on come with entries.</span></p></div>';
+        html += '<div class="card"><div class="card-head">' + I('trophy') + '<span>Winners</span></div>' + (G.winners && G.winners.length ?
+          G.winners.map(function (w, i) {
+            var rank = w.rank || i + 1;
+            return '<div class="winner"><span class="medal ' + (rank <= 3 ? 'r' + rank : 'rx') + '">' + I(rank === 1 ? 'trophy' : 'award') + '</span><div><div class="wn">' + esc(w.name) + '</div><div class="muted small">' + esc(w.prize) + '</div></div></div>';
+          }).join('') : '<p class="muted">The winners have been drawn and will be contacted soon.</p>') +
+          '<p class="small muted" style="margin-top:10px">Congratulations, and thanks to everyone who entered!</p></div>';
+        html += mineHtml() + prizesHtml();
       } else {
-        html += '<div class="card center"><p><b>This giveaway has ended.</b><br><span class="muted">Winners will be posted here after the drawing.</span></p></div>';
+        html += mineHtml() + prizesHtml();
+        if (G.state === 'open' || G.state === 'upcoming') html += stepsHtml();
+        else html += '<div class="card center stack"><div class="badge-ic">' + I('clock') + '</div><p><b>This giveaway has ended.</b><br><span class="muted">Winners will be posted here after the drawing.</span></p></div>';
       }
+      html += '<div id="ev"></div>';
+      html += '<p class="center tiny muted">18+. See the <a href="/giveaway-rules?g=' + encodeURIComponent(G.slug) + '">official rules</a>.</p>';
       view.innerHTML = html;
+      if (target) tick(target);
+      JB.eventsCard(document.getElementById('ev'), { title: G.state === 'open' ? 'Get entries at our next event' : 'Catch us at our next event' });
     }
     load();
   })();
